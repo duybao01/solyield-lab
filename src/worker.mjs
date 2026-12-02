@@ -65,11 +65,11 @@ export default {
         return jsonRes({
           ok: true,
           service: "solyield-lab",
-          version: "2.0.0",
+          version: "3.0.0",
           apiTier: getApiTier(env),
           attribution: "Powered by CoinGecko API (https://www.coingecko.com/en/api)",
           solanaNetwork: "solana-mainnet-beta",
-          features: ["cross-dex-binary-decoder", "168h-ohlcv-backtester", "clmm-il-matrix", "phantom-wallet-connect", "solana-blinks-v2.1.3"],
+          features: ["cross-dex-binary-decoder", "168h-ohlcv-backtester", "visual-clmm-il-matrix", "phantom-wallet-connect", "solana-blinks-v2.1.3"],
           timestamp: new Date().toISOString(),
         });
       }

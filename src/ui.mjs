@@ -344,6 +344,19 @@ export function renderHomeHtml({ origin = "", apiTier = "coingecko-pro" } = {}) 
           <div class="formula-box" id="formula-box">Formula details load with simulation...</div>
         </div>
       </div>
+
+      <div class="chart-box" style="margin-top:14px">
+        <div class="chart-title">
+          <span>5-Tier CLMM Capital Efficiency &amp; Impermanent Loss Sensitivity Matrix</span>
+          <span class="pill green">Click Any Row to Apply Range Live</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Range Tier</th><th class="num">Capital Efficiency</th><th class="num">Est. In-Range APR</th><th class="num">Est. Daily Fees</th><th class="num">-20% Shock IL</th><th>Rebalance Risk</th><th class="num">Apply</th></tr></thead>
+            <tbody id="il-matrix-body"><tr><td colspan="7" style="color:var(--muted)">Computing 5-tier CLMM efficiency matrix...</td></tr></tbody>
+          </table>
+        </div>
+      </div>
     </section>
 
     <!-- Section 3: Wallet Readiness + Executable Solana Blink -->
@@ -895,6 +908,34 @@ export function renderHomeHtml({ origin = "", apiTier = "coingecko-pro" } = {}) 
           loadBenchmarks(),
           loadCompare({ pair: initPair, mint: initMint }),
         ]);
+
+        async function loadIlMatrix() {
+          try {
+            const dep = Number($("inp-deposit").value || 10000);
+            const apr = state.selectedPool?.baseFeeAprPct || 28;
+            const m = await (await fetch("/api/il-matrix?deposit=" + encodeURIComponent(dep) + "&baseAprPct=" + encodeURIComponent(apr))).json();
+            $("il-matrix-body").innerHTML = (m.matrix || []).map((row) =>
+              "<tr>" +
+                "<td><strong>" + row.label + "</strong></td>" +
+                '<td class="num">' + row.capitalEfficiencyX + "x</td>" +
+                '<td class="num" style="color:#10b981;font-weight:800">' + row.estInRangeAprPct + "%</td>" +
+                '<td class="num">$' + row.estDailyFeeUsd.toLocaleString("en-US") + "/day</td>" +
+                '<td class="num" style="color:#f43f5e">' + row.down20PctShockIlPct + "%</td>" +
+                '<td><span class="pill">' + row.rebalanceRisk + "</span></td>" +
+                '<td class="num"><button class="btn sm secondary" data-apply-range="' + row.rangePct + '">Apply</button></td>' +
+              "</tr>"
+            ).join("");
+          } catch {}
+        }
+        $("il-matrix-body").addEventListener("click", (e) => {
+          const btn = e.target.closest("button[data-apply-range]");
+          if (!btn) return;
+          const r = Number(btn.getAttribute("data-apply-range"));
+          $("inp-range").value = r >= 100 ? "100" : String(r);
+          runSimulation();
+        });
+        $("btn-run-sim").addEventListener("click", loadIlMatrix);
+        loadIlMatrix();
 
         if (qp.get("autoWallet") === "1") {
           $("inp-wallet").value = qp.get("wallet") || "vines1vzrYbzLMRdu58ou5XTby4qAqVRLmqo36NKPTg";
