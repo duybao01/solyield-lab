@@ -1,0 +1,25 @@
+{
+  "name": "solyield-lab",
+  "version": "1.0.0",
+  "description": "Solana Concentrated LP Position Planner, Impermanent Loss Backtester & Cross-DEX Pool Comparator powered by CoinGecko API + Live Solana Mainnet RPC Binary Pool Decoding.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/solyield.test.mjs",
+    "dev": "npx wrangler dev",
+    "deploy": "npx wrangler deploy"
+  },
+  "keywords": [
+    "solana",
+    "coingecko",
+    "defi",
+    "clmm",
+    "impermanent-loss",
+    "raydium",
+    "orca",
+    "meteora",
+    "blinks",
+    "cloudflare-workers"
+  ],
+  "author": "TrustLens Labs (@duybao01_dev)",
+  "license": "MIT"
+}

@@ -1,0 +1,8 @@
+node_modules/
+.env
+.dev.vars
+.wrangler/
+demo/*.mp3
+demo/*.wav
+demo/tmp_*
+*.log

@@ -1,0 +1,12 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "solyield-lab",
+  "main": "src/worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "observability": {
+    "enabled": true
+  },
+  "vars": {
+    "SOLANA_MAINNET_RPC": "https://solana-rpc.publicnode.com"
+  }
+}
