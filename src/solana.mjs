@@ -8,7 +8,63 @@ export const SOLANA_MAINNET_RPC = "https://solana-rpc.publicnode.com";
 export const SOLANA_MAINNET_FALLBACK_RPC = "https://api.mainnet-beta.solana.com";
 export const WSOL_MINT = "So11111111111111111111111111111111111111112";
 export const SPL_TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+export const ASSOCIATED_TOKEN_PROGRAM = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
 export const SPL_MEMO_PROGRAM_V2 = "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr";
+
+const poolRpcCache = new Map();
+
+// Pure-JS Ed25519 curve check (GF(2^255 - 19)) for zero-dependency Solana PDA / ATA derivation
+const ED25519_P = (1n << 255n) - 19n;
+const modP = (a) => ((a % ED25519_P) + ED25519_P) % ED25519_P;
+function powModP(a, e) {
+  let r = 1n;
+  let x = modP(a);
+  let exp = e;
+  while (exp > 0n) {
+    if (exp & 1n) r = (r * x) % ED25519_P;
+    x = (x * x) % ED25519_P;
+    exp >>= 1n;
+  }
+  return r;
+}
+const ED25519_D = modP(-121665n * powModP(121666n, ED25519_P - 2n));
+
+function isOnEd25519Curve(u8) {
+  let y = 0n;
+  for (let i = 31; i >= 0; i--) {
+    y = (y << 8n) | BigInt(i === 31 ? u8[i] & 0x7f : u8[i]);
+  }
+  if (y >= ED25519_P) return false;
+  const y2 = (y * y) % ED25519_P;
+  const u = modP(y2 - 1n);
+  const v = modP(ED25519_D * y2 + 1n);
+  if (v === 0n) return false;
+  const x2 = modP(u * powModP(v, ED25519_P - 2n));
+  if (x2 === 0n) return (u8[31] & 0x80) === 0;
+  return powModP(x2, (ED25519_P - 1n) >> 1n) === 1n;
+}
+
+export async function deriveAssociatedTokenAddress(ownerBase58, mintBase58) {
+  const owner = decodeBase58(ownerBase58);
+  const tokenProg = decodeBase58(SPL_TOKEN_PROGRAM);
+  const mint = decodeBase58(mintBase58);
+  const ataProg = decodeBase58(ASSOCIATED_TOKEN_PROGRAM);
+  const marker = new TextEncoder().encode("ProgramDerivedAddress");
+
+  for (let nonce = 255; nonce >= 0; nonce--) {
+    const buf = new Uint8Array(owner.length + tokenProg.length + mint.length + 1 + ataProg.length + marker.length);
+    let off = 0;
+    buf.set(owner, off); off += owner.length;
+    buf.set(tokenProg, off); off += tokenProg.length;
+    buf.set(mint, off); off += mint.length;
+    buf[off++] = nonce;
+    buf.set(ataProg, off); off += ataProg.length;
+    buf.set(marker, off);
+    const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", buf));
+    if (!isOnEd25519Curve(hash)) return encodeBase58(hash);
+  }
+  throw new Error("Unable to derive Associated Token Account PDA");
+}
 
 export const DEX_PROGRAMS = {
   ORCA_WHIRLPOOL: "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
@@ -100,23 +156,29 @@ function readU32LE(u8, offset) {
 }
 
 export async function solanaRpc(method, params, env = {}) {
-  const endpoints = [
-    env.SOLANA_MAINNET_RPC || SOLANA_MAINNET_RPC,
-    SOLANA_MAINNET_FALLBACK_RPC,
-  ].filter((v, idx, arr) => v && arr.indexOf(v) === idx);
+  const primary = env.SOLANA_MAINNET_RPC || SOLANA_MAINNET_RPC;
+  const attempts = [
+    { url: primary, delayMs: 0 },
+    { url: primary, delayMs: 450 },
+    { url: primary, delayMs: 1100 },
+    { url: SOLANA_MAINNET_FALLBACK_RPC, delayMs: 0 },
+  ];
 
   let lastErr = null;
-  for (const url of endpoints) {
+  for (const att of attempts) {
+    if (att.delayMs > 0) {
+      await new Promise((r) => setTimeout(r, att.delayMs));
+    }
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 9000);
     try {
-      const res = await fetch(url, {
+      const res = await fetch(att.url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
         signal: ctrl.signal,
       });
-      if (!res.ok) throw new Error(`Solana RPC HTTP ${res.status} (${url})`);
+      if (!res.ok) throw new Error(`Solana RPC HTTP ${res.status} (${att.url})`);
       const json = await res.json();
       if (json.error) throw new Error(`Solana RPC error: ${json.error.message || JSON.stringify(json.error)}`);
       return json.result;
@@ -157,29 +219,43 @@ export async function inspectDexPoolsOnChain(pools = [], env = {}) {
   const validPools = pools.filter((p) => isValidSolanaAddress(p.address));
   if (!validPools.length) return { slot: null, byAddress: new Map() };
 
-  const addresses = validPools.map((p) => p.address);
+  const now = Date.now();
+  const byAddress = new Map();
+  const uncached = [];
+  let cachedSlot = null;
+
+  for (const p of validPools) {
+    const hit = poolRpcCache.get(p.address);
+    if (hit && now < hit.expiresAt) {
+      byAddress.set(p.address, hit.value);
+      if (hit.value.slot && (!cachedSlot || hit.value.slot > cachedSlot)) cachedSlot = hit.value.slot;
+    } else {
+      uncached.push(p);
+    }
+  }
+  if (!uncached.length) return { slot: cachedSlot, byAddress };
+
+  const addresses = uncached.map((p) => p.address);
   let rpcRes;
   try {
     rpcRes = await solanaRpc("getMultipleAccounts", [addresses, { encoding: "base64" }], env);
   } catch {
-    const fallbackMap = new Map();
-    for (const p of validPools) {
-      fallbackMap.set(p.address, {
+    for (const p of uncached) {
+      byAddress.set(p.address, {
         ...defaultDexFeeProfile(p.dexId),
         ownerProgram: null,
         rpcVerified: false,
       });
     }
-    return { slot: null, byAddress: fallbackMap };
+    return { slot: cachedSlot, byAddress };
   }
 
-  const slot = rpcRes?.context?.slot ?? null;
+  const slot = rpcRes?.context?.slot ?? cachedSlot;
   const values = rpcRes?.value || [];
-  const byAddress = new Map();
   const raydiumConfigLookup = new Map(); // poolAddr -> ammConfigPubkey
 
-  for (let i = 0; i < validPools.length; i++) {
-    const pool = validPools[i];
+  for (let i = 0; i < uncached.length; i++) {
+    const pool = uncached[i];
     const acct = values[i];
     if (!acct || !acct.data?.[0]) {
       byAddress.set(pool.address, {
@@ -353,11 +429,19 @@ export async function inspectDexPoolsOnChain(pools = [], env = {}) {
     }
   }
 
+  for (const p of uncached) {
+    const val = byAddress.get(p.address);
+    if (val && val.rpcVerified) {
+      poolRpcCache.set(p.address, { value: val, expiresAt: Date.now() + 180_000 });
+    }
+  }
+
   return { slot, byAddress };
 }
 
 /**
- * Read-only Solana Mainnet Wallet LP Readiness check (zero signing or wallet connect required).
+ * Read-only Solana Mainnet Wallet LP Readiness check using pure-JS Ed25519 ATA PDA derivation
+ * + ONE non-indexed `getMultipleAccounts` RPC call (zero indexed-RPC limits, zero wallet connect).
  */
 export async function checkWalletLpReadiness({
   wallet,
@@ -373,26 +457,23 @@ export async function checkWalletLpReadiness({
     throw new Error("Invalid Solana wallet public key");
   }
 
-  const [balRes, splRes] = await Promise.all([
-    solanaRpc("getBalance", [wallet, { commitment: "confirmed" }], env),
-    solanaRpc(
-      "getTokenAccountsByOwner",
-      [wallet, { programId: SPL_TOKEN_PROGRAM }, { encoding: "jsonParsed" }],
-      env
-    ),
+  const [baseAta, quoteAta] = await Promise.all([
+    isValidSolanaAddress(baseMint) ? deriveAssociatedTokenAddress(wallet, baseMint) : Promise.resolve(null),
+    isValidSolanaAddress(quoteMint) ? deriveAssociatedTokenAddress(wallet, quoteMint) : Promise.resolve(null),
   ]);
 
-  const nativeSol = Number(balRes?.value || 0) / 1e9;
-  const byMint = new Map();
-  for (const item of splRes?.value || []) {
-    const info = item?.account?.data?.parsed?.info;
-    const amt = Number(info?.tokenAmount?.uiAmount || 0);
-    if (!info?.mint || amt <= 0) continue;
-    byMint.set(info.mint, (byMint.get(info.mint) || 0) + amt);
-  }
+  const queryAddrs = [wallet, baseAta || wallet, quoteAta || wallet];
+  const res = await solanaRpc("getMultipleAccounts", [queryAddrs, { encoding: "jsonParsed" }], env);
+  const vals = res?.value || [];
 
-  const baseBalance = (byMint.get(baseMint) || 0) + (baseMint === WSOL_MINT ? nativeSol : 0);
-  const quoteBalance = (byMint.get(quoteMint) || 0) + (quoteMint === WSOL_MINT ? nativeSol : 0);
+  const nativeSol = Number(vals[0]?.lamports || 0) / 1e9;
+  const parseSplBal = (acct) => Number(acct?.data?.parsed?.info?.tokenAmount?.uiAmount || 0);
+
+  const baseSpl = baseAta ? parseSplBal(vals[1]) : 0;
+  const quoteSpl = quoteAta ? parseSplBal(vals[2]) : 0;
+
+  const baseBalance = baseSpl + (baseMint === WSOL_MINT ? nativeSol : 0);
+  const quoteBalance = quoteSpl + (quoteMint === WSOL_MINT ? nativeSol : 0);
 
   const reqBase = Number(requiredBase) || 0;
   const reqQuote = Number(requiredQuote) || 0;
@@ -402,12 +483,13 @@ export async function checkWalletLpReadiness({
 
   return {
     wallet,
-    slot: balRes?.context?.slot ?? null,
+    slot: res?.context?.slot ?? null,
     nativeSol: Number(nativeSol.toFixed(6)),
     hasGasSol,
     base: {
       symbol: baseSymbol,
       mint: baseMint,
+      ata: baseAta,
       balance: Number(baseBalance.toFixed(6)),
       required: Number(reqBase.toFixed(6)),
       deficit: Number(baseDeficit.toFixed(6)),
@@ -416,6 +498,7 @@ export async function checkWalletLpReadiness({
     quote: {
       symbol: quoteSymbol,
       mint: quoteMint,
+      ata: quoteAta,
       balance: Number(quoteBalance.toFixed(6)),
       required: Number(reqQuote.toFixed(6)),
       deficit: Number(quoteDeficit.toFixed(6)),

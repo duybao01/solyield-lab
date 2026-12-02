@@ -209,7 +209,7 @@ export function renderHomeHtml({ origin = "", apiTier = "coingecko-pro" } = {}) 
     </div>
 
     <!-- Section 1: Cross-DEX Pool Comparator -->
-    <section class="card">
+    <section class="card" id="compare-section">
       <div class="card-hd">
         <div>
           <h2>1. Cross-DEX Solana Pool Comparator (Orca Whirlpool · Raydium CLMM · Meteora DLMM · Raydium AMM)</h2>
@@ -347,7 +347,7 @@ export function renderHomeHtml({ origin = "", apiTier = "coingecko-pro" } = {}) 
     </section>
 
     <!-- Section 3: Wallet Readiness + Executable Solana Blink -->
-    <section class="card">
+    <section class="card" id="actions-section">
       <div class="card-hd">
         <div>
           <h2>3. Read-Only Solana Wallet LP Readiness & On-Chain Solana Blink Attestation</h2>
@@ -859,9 +859,45 @@ export function renderHomeHtml({ origin = "", apiTier = "coingecko-pro" } = {}) 
         );
       });
 
-      // Boot live
-      loadBenchmarks();
-      loadCompare({ pair: "SOL USDC", mint: "" });
+      // Boot live (supports shareable URL deep-links: ?pair=JUP%20SOL&deposit=10000&range=10&timeframe=hour&autoWallet=1&autoBlink=1&view=sim|actions)
+      (async function boot() {
+        const qp = new URLSearchParams(window.location.search);
+        const initPair = qp.get("pair") || "SOL USDC";
+        const initMint = qp.get("mint") || "";
+        if (qp.get("deposit")) $("inp-deposit").value = qp.get("deposit");
+        if (qp.get("range")) $("inp-range").value = qp.get("range");
+        if (qp.get("timeframe")) $("inp-timeframe").value = qp.get("timeframe");
+
+        if (initPair && !initMint) {
+          for (const b of $("preset-pair-btns").querySelectorAll("button")) {
+            b.classList.toggle("active", b.getAttribute("data-pair") === initPair);
+          }
+        }
+
+        await Promise.all([
+          loadBenchmarks(),
+          loadCompare({ pair: initPair, mint: initMint }),
+        ]);
+
+        if (qp.get("autoWallet") === "1") {
+          $("inp-wallet").value = qp.get("wallet") || "vines1vzrYbzLMRdu58ou5XTby4qAqVRLmqo36NKPTg";
+          await checkWallet();
+        }
+        if (qp.get("autoBlink") === "1") {
+          await verifyBlink();
+        }
+
+        const view = qp.get("view");
+        if (view === "sim") {
+          const c = $("compare-section");
+          if (c) c.style.display = "none";
+        } else if (view === "actions") {
+          const c = $("compare-section");
+          const s = $("sim-section");
+          if (c) c.style.display = "none";
+          if (s) s.style.display = "none";
+        }
+      })();
     })();
   </script>
 </body>

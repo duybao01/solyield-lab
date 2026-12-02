@@ -27,6 +27,19 @@ Most Solana LP calculators advertise misleading "200% APR" headlines while ignor
 
 ---
 
+## Live Screenshots
+
+### 1. Cross-DEX Pool Comparator (Live Solana Mainnet On-Chain Fee Decoding + Proprietary AMM Guard)
+![SolYield Lab Cross-DEX Pool Comparator](screenshots/01-solyield-comparator.png)
+
+### 2. Concentrated LP Real-OHLCV Historical Backtester, Payoff Curve & LVR Orderflow Monitor
+![SolYield Lab Backtester & Payoff Curve](screenshots/02-solyield-backtester.png)
+
+### 3. Read-Only Ed25519 ATA Wallet LP Readiness & Verified Solana Mainnet Blinks v2.1.3 Attestation
+![SolYield Lab Wallet Readiness & Solana Blinks](screenshots/03-solyield-wallet-blinks.png)
+
+---
+
 ## How CoinGecko API Is Used
 
 *Market and on-chain DEX data provided by [CoinGecko](https://www.coingecko.com).*

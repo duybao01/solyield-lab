@@ -12,6 +12,7 @@ import {
   decodeBase58,
   encodeBase58,
   isValidSolanaAddress,
+  deriveAssociatedTokenAddress,
   inspectDexPoolsOnChain,
   buildVerifiedMainnetLpPlanTx,
 } from "../src/solana.mjs";
@@ -73,11 +74,17 @@ test("3. Anti-Illusion Pool Guard & TradeFlow LVR Toxicity analyzer catch anomal
   assert.equal(tf.whaleTradeCount, 2);
 });
 
-test("4. Base58 roundtrip & UI inline script has zero JS syntax errors", () => {
+test("4. Base58 roundtrip, Ed25519 ATA PDA derivation & UI inline script pass cleanly", async () => {
   const addr = "Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE";
   assert.equal(isValidSolanaAddress(addr), true);
   assert.equal(encodeBase58(decodeBase58(addr)), addr);
   assert.equal(encodeBase58(decodeBase58("11111111111111111111111111111111")), "11111111111111111111111111111111");
+
+  const usdcAta = await deriveAssociatedTokenAddress(
+    "vines1vzrYbzLMRdu58ou5XTby4qAqVRLmqo36NKPTg",
+    "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+  );
+  assert.equal(usdcAta, "9jrTvdU2Am3UmgSAX8EKS9wwrSufkWRbZzEukDogqpQg");
 
   const html = renderHomeHtml({ origin: "https://solyield-lab.tranduybaocloud2026.workers.dev", apiTier: "coingecko-pro" });
   const m = html.match(/<script>([\s\S]*?)<\/script>/);

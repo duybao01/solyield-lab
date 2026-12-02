@@ -94,10 +94,8 @@ export async function simulatePoolPosition({
     throw new Error("Invalid Solana pool address");
   }
 
-  const [bundle, onchain] = await Promise.all([
-    fetchPoolSimulationBundle({ poolAddress, timeframe, env }),
-    inspectDexPoolsOnChain([{ address: poolAddress, dexId: "" }], env),
-  ]);
+  const bundle = await fetchPoolSimulationBundle({ poolAddress, timeframe, env });
+  const onchain = await inspectDexPoolsOnChain([{ address: poolAddress, dexId: bundle.pool.dexId }], env);
 
   const rpc = onchain.byAddress.get(poolAddress) || {
     programLabel: bundle.pool.dexName,
