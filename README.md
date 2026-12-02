@@ -4,9 +4,12 @@
 > Built from scratch on **December 2, 2026** for **Long Tail: A CoinGecko API Hackathon on Solana (Track: Trading & Financial Markets)**.
 
 [![Live Cloudflare Worker](https://img.shields.io/badge/Live_Demo-Cloudflare_Workers-F38020?logo=cloudflare)](https://solyield-lab.tranduybaocloud2026.workers.dev)
+[![Demo Video](https://img.shields.io/badge/Video_Demo-YouTube_1080p_(2:41)-FF0000?logo=youtube)](https://youtu.be/kFtF47LBeow)
 [![Solana Mainnet RPC](https://img.shields.io/badge/Solana_Mainnet-On--Chain_DEX_Fee_Decoder-14F195)](https://solyield-lab.tranduybaocloud2026.workers.dev/api/compare?pair=SOL%20USDC)
 [![Solana Blinks](https://img.shields.io/badge/Solana_Blinks-v2.1.3_Mainnet_Verified-06b6d4)](https://solyield-lab.tranduybaocloud2026.workers.dev/actions.json)
 [![Data by CoinGecko](https://img.shields.io/badge/Data_Provided_By-CoinGecko-8DC63F)](https://www.coingecko.com)
+
+**Demo Video (1080p, 2:41 narrated walkthrough):** https://youtu.be/kFtF47LBeow
 
 ---
 
