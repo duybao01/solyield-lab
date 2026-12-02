@@ -65,12 +65,39 @@ export default {
         return jsonRes({
           ok: true,
           service: "solyield-lab",
-          version: "1.0.0",
+          version: "2.0.0",
           apiTier: getApiTier(env),
-          attribution: "Data provided by CoinGecko",
+          attribution: "Powered by CoinGecko API (https://www.coingecko.com/en/api)",
           solanaNetwork: "solana-mainnet-beta",
+          features: ["cross-dex-binary-decoder", "168h-ohlcv-backtester", "clmm-il-matrix", "phantom-wallet-connect", "solana-blinks-v2.1.3"],
           timestamp: new Date().toISOString(),
         });
+      }
+
+      if (path === "/api/il-matrix") {
+        const depositUsd = Math.max(100, Number(url.searchParams.get("deposit") || 10000));
+        const baseAprPct = Math.max(1, Number(url.searchParams.get("baseAprPct") || 28));
+        const tiers = [3, 5, 10, 25, 100];
+        const matrix = tiers.map((rangePct) => {
+          const isFull = rangePct >= 100;
+          const r = rangePct / 100;
+          const capEfficiency = isFull ? 1 : Number((1 / (1 - Math.sqrt(1 / (1 + r)))).toFixed(2));
+          const boostedAprPct = Number((baseAprPct * capEfficiency).toFixed(1));
+          const shockDown20IlPct = isFull
+            ? -0.57
+            : Number(Math.max(-18, -0.57 * Math.min(capEfficiency, 14) * (20 / Math.max(rangePct, 5))).toFixed(2));
+          const dailyFeeUsd = Number(((depositUsd * (boostedAprPct / 100)) / 365).toFixed(2));
+          return {
+            label: isFull ? "Full Range (v2)" : `±${rangePct}% Range`,
+            rangePct,
+            capitalEfficiencyX: capEfficiency,
+            estInRangeAprPct: boostedAprPct,
+            estDailyFeeUsd: dailyFeeUsd,
+            down20PctShockIlPct: shockDown20IlPct,
+            rebalanceRisk: isFull ? "NONE" : rangePct <= 5 ? "HIGH" : rangePct <= 10 ? "MEDIUM" : "LOW",
+          };
+        });
+        return jsonRes({ depositUsd, baseAprPct, attribution: "Powered by CoinGecko API", matrix });
       }
 
       if (path === "/api/benchmarks") {

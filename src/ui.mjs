@@ -197,9 +197,9 @@ export function renderHomeHtml({ origin = "", apiTier = "coingecko-pro" } = {}) 
         </div>
       </div>
       <div class="badges">
-        <span class="pill green"><span class="dot"></span> ${tierLabel}</span>
+        <a class="pill green" href="https://www.coingecko.com/en/api" target="_blank" rel="noopener" style="text-decoration:none"><span class="dot"></span> Powered by CoinGecko API (${tierLabel}) ↗</a>
         <span class="pill cyan" id="rpc-slot-badge">Solana Mainnet RPC: Syncing...</span>
-        <span class="pill">Solana Blinks v2.1.3</span>
+        <button class="btn sm primary" id="btn-connect-wallet">Connect Phantom / Solflare</button>
       </div>
     </header>
 
@@ -827,6 +827,23 @@ export function renderHomeHtml({ origin = "", apiTier = "coingecko-pro" } = {}) 
 
       $("btn-run-sim").addEventListener("click", () => runSimulation());
       $("btn-check-wallet").addEventListener("click", checkWallet);
+      $("btn-connect-wallet").addEventListener("click", async () => {
+        const provider = window.phantom?.solana?.isPhantom ? window.phantom.solana : window.solflare?.isSolflare ? window.solflare : window.solana;
+        if (!provider) {
+          alert("No Solana wallet (Phantom / Solflare) detected. Use 'Use Sample Treasury' or paste any public Solana address for zero-custody read-only inspection.");
+          return;
+        }
+        try {
+          const resp = await provider.connect();
+          const pk = resp.publicKey.toString();
+          $("btn-connect-wallet").textContent = "Wallet: " + pk.slice(0, 4) + "..." + pk.slice(-4);
+          $("inp-wallet").value = pk;
+          await checkWallet();
+          $("actions-section")?.scrollIntoView({ behavior: "smooth" });
+        } catch (err) {
+          alert("Wallet connection cancelled: " + (err?.message || err));
+        }
+      });
       $("btn-sample-wallet").addEventListener("click", () => {
         // Public Solana Foundation / Treasury sample address for zero-custody read-only demo
         $("inp-wallet").value = "vines1vzrYbzLMRdu58ou5XTby4qAqVRLmqo36NKPTg";
