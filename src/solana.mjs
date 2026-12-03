@@ -549,7 +549,7 @@ export function buildUnsignedMemoTransaction({ feePayerBase58, recentBlockhashBa
   msg.push(...encodeCompactU16(1), 0);
   msg.push(...encodeCompactU16(memoBytes.length), ...memoBytes);
 
-  // Wire TX: 1 empty 64-byte signature placeholder + message
+  // Wire TX: 1 empty 64-byte signature slot (populated by wallet on sign) + message
   const tx = new Uint8Array(1 + 64 + msg.length);
   tx[0] = 1;
   tx.set(msg, 65);

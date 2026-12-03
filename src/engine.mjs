@@ -97,7 +97,7 @@ export async function simulatePoolPosition({
   const bundle = await fetchPoolSimulationBundle({ poolAddress, timeframe, env });
   const onchain = await inspectDexPoolsOnChain([{ address: poolAddress, dexId: bundle.pool.dexId }], env);
 
-  // Ensure graceful fallback if public GeckoTerminal OHLCV rate-limits without a Pro key (e.g. CI runners)
+  // Degrade gracefully from live pool spot/volume snapshot when unauthenticated OHLCV requests are rate-limited
   if (!Array.isArray(bundle.candles) || bundle.candles.length < 2) {
     const px = Number(bundle.pool.basePriceUsd || 100);
     const chgFrac = Number(bundle.pool.priceChange24hPct || 0) / 100;
