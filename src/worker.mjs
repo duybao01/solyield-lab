@@ -65,12 +65,25 @@ export default {
         return jsonRes({
           ok: true,
           service: "solyield-lab",
-          version: "3.0.0",
+          version: "6.0.0",
           apiTier: getApiTier(env),
           attribution: "Powered by CoinGecko API (https://www.coingecko.com/en/api)",
           solanaNetwork: "solana-mainnet-beta",
-          features: ["cross-dex-binary-decoder", "168h-ohlcv-backtester", "visual-clmm-il-matrix", "phantom-wallet-connect", "solana-blinks-v2.1.3"],
+          features: ["cross-dex-binary-decoder", "168h-ohlcv-4range-sweeper", "visual-clmm-il-matrix", "phantom-wallet-connect", "solana-blinks-v2.1.3"],
           timestamp: new Date().toISOString(),
+        });
+      }
+
+      if (path === "/api/range-sweep") {
+        const pool = url.searchParams.get("pool") || DEFAULT_SOL_USDC_ORCA;
+        const depositUsd = Number(url.searchParams.get("deposit") || 10000);
+        const sim = await simulatePoolPosition({ poolAddress: pool, depositUsd, rangePct: 15, timeframe: "hour", env });
+        return jsonRes({
+          pool: { address: sim.pool.address, name: sim.pool.name, dex: sim.pool.onchain.programLabel, feeUsedPct: sim.pool.feeUsedPct },
+          apiTier: sim.apiTier,
+          ohlcvSource: sim.ohlcvSource,
+          attribution: sim.attribution,
+          ...sim.rangeSweep168h,
         });
       }
 

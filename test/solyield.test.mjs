@@ -134,6 +134,7 @@ test("6. End-to-end live CoinGecko + Solana RPC Compare, Replay & Mainnet Blink 
     timeframe: "hour",
   });
   assert.ok(sim.replay.candleCount >= 50, `Expected >=50 live hourly candles, got ${sim.replay.candleCount}`);
+  assert.equal(sim.rangeSweep168h.rows.length, 4, "Expected 4-width live 168h OHLCV range sweep");
   assert.equal(sim.pool.onchain.feeSource, "solana-rpc-onchain");
   assert.ok(sim.tradeFlow.tradeCount >= 10, "Expected live CoinGecko pool trades");
 

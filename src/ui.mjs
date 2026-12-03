@@ -16,108 +16,109 @@ export function renderHomeHtml({ origin = "", apiTier = "coingecko-pro" } = {}) 
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>SolYield Lab — Solana Concentrated LP Position Planner & Cross-DEX IL Backtester</title>
+  <title>SolYield Lab v6.0 APEX — Bloomberg-Grade Solana CLMM Desk &amp; 168h CoinGecko OHLCV Sweeper</title>
   <link rel="icon" type="image/svg+xml" href="/icon.svg" />
   <style>
     :root {
-      --bg: #070b14;
-      --panel: #0e1626;
-      --panel-2: #121c30;
-      --border: #1e2d47;
-      --text: #e2e8f0;
-      --muted: #94a3b8;
+      --bg: #07080b;
+      --panel: #0e1015;
+      --panel-2: #14171f;
+      --border: #242936;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
       --emerald: #10b981;
       --emerald-dim: rgba(16, 185, 129, 0.14);
-      --cyan: #22d3ee;
-      --cyan-dim: rgba(34, 211, 238, 0.14);
-      --amber: #f59e0b;
-      --amber-dim: rgba(245, 158, 11, 0.15);
+      --cyan: #f59e0b;
+      --cyan-dim: rgba(245, 158, 11, 0.15);
+      --amber: #fbbf24;
+      --amber-dim: rgba(251, 191, 36, 0.16);
       --rose: #f43f5e;
       --rose-dim: rgba(244, 63, 94, 0.15);
-      --violet: #a78bfa;
+      --violet: #fb923c;
       --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+      --sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      background: radial-gradient(circle at 12% 0%, #0f1f3a 0%, var(--bg) 52%);
+      background: radial-gradient(circle at 82% 0%, rgba(245,158,11,0.11) 0%, var(--bg) 45%);
       color: var(--text);
       font-family: var(--sans);
       line-height: 1.48;
       min-height: 100vh;
+      font-variant-numeric: tabular-nums;
     }
     .wrap { max-width: 1360px; margin: 0 auto; padding: 18px 20px 44px; }
     .topbar {
       display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-      gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--border);
+      gap: 12px; padding-bottom: 14px; border-bottom: 2px solid rgba(245,158,11,0.45);
     }
     .brand { display: flex; align-items: center; gap: 12px; }
     .logo {
-      width: 40px; height: 40px; border-radius: 11px;
-      background: linear-gradient(135deg, #10b981, #06b6d4);
-      display: grid; place-items: center; font-weight: 800; color: #05111b; font-size: 18px;
-      box-shadow: 0 0 24px rgba(16,185,129,0.28);
+      width: 40px; height: 40px; border-radius: 9px;
+      background: linear-gradient(135deg, #f59e0b, #d97706);
+      display: grid; place-items: center; font-weight: 900; color: #090a0d; font-size: 16px; font-family: var(--mono);
+      box-shadow: 0 0 22px rgba(245,158,11,0.32);
     }
-    .brand h1 { margin: 0; font-size: 20px; letter-spacing: -0.02em; }
+    .brand h1 { margin: 0; font-size: 20px; letter-spacing: -0.02em; display: flex; align-items: center; gap: 8px; }
     .brand .sub { font-size: 12px; color: var(--muted); }
     .badges { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
     .pill {
       display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px;
-      border-radius: 999px; font-size: 11.5px; font-weight: 600;
+      border-radius: 6px; font-size: 11.5px; font-weight: 700; font-family: var(--mono);
       border: 1px solid var(--border); background: var(--panel); color: var(--text);
     }
     .pill.green { border-color: rgba(16,185,129,0.45); background: var(--emerald-dim); color: #6ee7b7; }
-    .pill.cyan { border-color: rgba(34,211,238,0.45); background: var(--cyan-dim); color: #67e8f9; }
-    .pill.amber { border-color: rgba(245,158,11,0.45); background: var(--amber-dim); color: #fcd34d; }
+    .pill.cyan { border-color: rgba(245,158,11,0.5); background: var(--cyan-dim); color: #fcd34d; }
+    .pill.amber { border-color: rgba(251,191,36,0.5); background: var(--amber-dim); color: #fde68a; }
     .pill.rose { border-color: rgba(244,63,94,0.45); background: var(--rose-dim); color: #fda4af; }
     .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--emerald); }
 
     .ticker {
       display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0;
-      padding: 10px 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+      padding: 10px 14px; background: #0b0d12; border: 1px solid var(--border); border-left: 3px solid #f59e0b; border-radius: 8px;
       align-items: center; justify-content: space-between;
     }
     .ticker-items { display: flex; flex-wrap: wrap; gap: 14px; font-family: var(--mono); font-size: 12.5px; }
     .tk { display: inline-flex; gap: 6px; align-items: baseline; }
-    .tk b { color: #f8fafc; }
+    .tk b { color: #fef3c7; }
     .up { color: var(--emerald); }
     .dn { color: var(--rose); }
-    .cg-attr { font-size: 11.5px; color: #a3e635; text-decoration: none; font-weight: 600; }
+    .cg-attr { font-size: 11.5px; color: #f59e0b; text-decoration: none; font-weight: 700; font-family: var(--mono); }
 
     .card {
-      background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
       padding: 16px 18px; margin-bottom: 16px;
-      box-shadow: 0 8px 26px rgba(0,0,0,0.28);
+      box-shadow: 0 8px 26px rgba(0,0,0,0.34);
     }
     .card-hd {
       display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
       gap: 10px; margin-bottom: 12px;
     }
-    .card-hd h2 { margin: 0; font-size: 16px; letter-spacing: -0.01em; }
+    .card-hd h2 { margin: 0; font-size: 15.5px; letter-spacing: -0.01em; color: #fef3c7; }
     .card-hd .hint { font-size: 12px; color: var(--muted); }
 
     .pair-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
     .pair-btns { display: flex; flex-wrap: wrap; gap: 6px; }
     .btn {
       appearance: none; border: 1px solid var(--border); background: var(--panel-2);
-      color: var(--text); padding: 7px 12px; border-radius: 9px; font-size: 12.5px;
-      font-weight: 600; cursor: pointer; transition: all 0.15s ease;
+      color: var(--text); padding: 7px 12px; border-radius: 7px; font-size: 12px; font-family: var(--mono);
+      font-weight: 700; cursor: pointer; transition: all 0.15s ease;
     }
-    .btn:hover { border-color: var(--cyan); color: #fff; }
+    .btn:hover { border-color: #f59e0b; color: #fef3c7; }
     .btn.active, .btn.primary {
-      background: linear-gradient(135deg, #10b981, #059669);
-      border-color: #10b981; color: #04130f;
+      background: linear-gradient(135deg, #f59e0b, #d97706);
+      border-color: #f59e0b; color: #090a0d;
     }
-    .btn.secondary { border-color: rgba(34,211,238,0.45); color: #67e8f9; background: rgba(34,211,238,0.08); }
+    .btn.secondary { border-color: rgba(245,158,11,0.45); color: #fcd34d; background: rgba(245,158,11,0.08); }
     .btn.sm { padding: 5px 9px; font-size: 11.5px; }
 
     .input-group { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
     input, select {
-      background: #080f1d; border: 1px solid var(--border); color: var(--text);
-      padding: 7px 10px; border-radius: 8px; font-size: 12.5px; font-family: var(--mono);
+      background: #07080b; border: 1px solid var(--border); color: var(--text);
+      padding: 7px 10px; border-radius: 7px; font-size: 12.5px; font-family: var(--mono);
     }
-    input:focus, select:focus { outline: none; border-color: var(--cyan); }
+    input:focus, select:focus { outline: none; border-color: #f59e0b; }
     label.fld { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--muted); font-weight: 600; }
 
     .table-wrap { overflow-x: auto; }
@@ -192,8 +193,8 @@ export function renderHomeHtml({ origin = "", apiTier = "coingecko-pro" } = {}) 
       <div class="brand">
         <div class="logo">SY</div>
         <div>
-          <h1>SolYield Lab</h1>
-          <div class="sub">Solana Concentrated LP Position Planner, Real-OHLCV Impermanent Loss Backtester & Cross-DEX Comparator</div>
+          <h1>SolYield Lab <span class="pill amber">v6.0 APEX · TRADING DESK</span></h1>
+          <div class="sub">Bloomberg-Grade Solana CLMM Position Desk · Live 168h CoinGecko Pro OHLCV Sweeper · On-Chain RPC Fee Decoder</div>
         </div>
       </div>
       <div class="badges">
@@ -342,6 +343,20 @@ export function renderHomeHtml({ origin = "", apiTier = "coingecko-pro" } = {}) 
           </div>
           <ul class="warn-list" id="warn-list"><li>Running risk checks...</li></ul>
           <div class="formula-box" id="formula-box">Formula details load with simulation...</div>
+        </div>
+      </div>
+
+      <div class="chart-box" style="margin-top:14px;border-color:rgba(245,158,11,0.45)">
+        <div class="chart-title">
+          <span>★ Live 168-Hour CoinGecko Pro OHLCV 4-Range Fee-vs-IL Sweeper (±5% · ±15% · ±30% · Full Range)</span>
+          <span class="pill amber" id="sweep-optimal-badge">Optimal Range: Computing...</span>
+        </div>
+        <div id="sweep-svg" style="margin-bottom:10px"></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>CLMM Width</th><th class="num">Time In-Range</th><th class="num">168h Net Fees</th><th class="num">168h IL Impact</th><th class="num">Net vs HODL Alpha</th><th class="num">Ann. Fee APR</th><th>Verdict</th></tr></thead>
+            <tbody id="sweep-body"><tr><td colspan="7" style="color:var(--muted)">Sweeping live 168-hour CoinGecko OHLCV candles across 4 CLMM widths...</td></tr></tbody>
+          </table>
         </div>
       </div>
 
@@ -706,7 +721,43 @@ export function renderHomeHtml({ origin = "", apiTier = "coingecko-pro" } = {}) 
           .join("");
         $("formula-box").textContent =
           "Formula: " + a.formula +
-          " | TVL Share: " + a.tvlSharePct + "% | Boost: " + a.effectiveConcentrationBoost + "x (capped at 4.0x) | Attribution: Data provided by CoinGecko";
+          " | TVL Share: " + a.tvlSharePct + "% | Boost: " + a.effectiveConcentrationBoost + "x (capped at 4.0x) | CoinGecko Endpoints: /onchain/networks/solana/pools + /ohlcv/hour + /trades";
+
+        const sw = d.rangeSweep168h;
+        if (sw && Array.isArray(sw.rows)) {
+          $("sweep-optimal-badge").textContent = "Empirical Optimal (" + sw.candleCount + "h): " + sw.optimalRange;
+          $("sweep-body").innerHTML = sw.rows
+            .map((r) => {
+              const isBest = r.label === sw.optimalRange;
+              return "<tr" + (isBest ? ' style="background:rgba(245,158,11,0.10)"' : "") + ">" +
+                "<td><strong>" + esc(r.label) + "</strong>" + (isBest ? ' <span class="pill amber" style="margin-left:5px;padding:1px 6px;font-size:10px">OPTIMAL</span>' : "") + "</td>" +
+                '<td class="num">' + r.timeInRangePct + "%</td>" +
+                '<td class="num up">+' + fmtUsd(r.estimatedFeesUsd) + "</td>" +
+                '<td class="num dn">' + fmtUsd(r.impermanentLossUsd) + "</td>" +
+                '<td class="num ' + (r.netVsHodlUsd >= 0 ? "up" : "dn") + '"><strong>' + (r.netVsHodlUsd >= 0 ? "+" : "") + fmtUsd(r.netVsHodlUsd) + "</strong></td>" +
+                '<td class="num">' + r.annualizedFeeAprPct + "%</td>" +
+                '<td><span class="pill ' + (r.netVsHodlUsd >= 0 ? "green" : "rose") + '" style="padding:2px 7px;font-size:10.5px">' + esc(r.riskGrade) + "</span></td>" +
+              "</tr>";
+            })
+            .join("");
+
+          const maxAbs = Math.max(10, ...sw.rows.map((r) => Math.max(Math.abs(r.estimatedFeesUsd), Math.abs(r.impermanentLossUsd), Math.abs(r.netVsHodlUsd))));
+          const barHtml = sw.rows
+            .map((r, idx) => {
+              const y = 26 + idx * 30;
+              const feeW = Math.max(3, Math.round((Math.abs(r.estimatedFeesUsd) / maxAbs) * 210));
+              const ilW = Math.max(3, Math.round((Math.abs(r.impermanentLossUsd) / maxAbs) * 210));
+              return '<text x="10" y="' + (y + 11) + '" fill="#fef3c7" font-family="ui-monospace,monospace" font-size="11" font-weight="700">' + esc(r.label) + "</text>" +
+                '<rect x="135" y="' + y + '" width="' + feeW + '" height="10" rx="2" fill="#10b981"/>' +
+                '<rect x="135" y="' + (y + 12) + '" width="' + ilW + '" height="8" rx="2" fill="#f43f5e"/>' +
+                '<text x="360" y="' + (y + 13) + '" fill="' + (r.netVsHodlUsd >= 0 ? "#10b981" : "#f43f5e") + '" font-family="ui-monospace,monospace" font-size="11" font-weight="800">Net Alpha: ' + (r.netVsHodlUsd >= 0 ? "+" : "") + fmtUsd(r.netVsHodlUsd) + " (" + r.timeInRangePct + "% in-range)</text>";
+            })
+            .join("");
+          $("sweep-svg").innerHTML =
+            '<svg viewBox="0 0 640 150" style="width:100%;height:auto;background:#07080b;border:1px solid #242936;border-radius:7px">' +
+            '<text x="10" y="15" fill="#9ca3af" font-family="ui-monospace,monospace" font-size="10">GREEN = 168h LP FEES EARNED  |  RED = IMPERMANENT LOSS  |  LIVE COINGECKO PRO OHLCV</text>' +
+            barHtml + "</svg>";
+        }
       }
 
       async function runSimulation(poolAddr) {

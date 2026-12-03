@@ -152,6 +152,38 @@ export async function simulatePoolPosition({
   const tradeFlow = analyzeTradeFlow(bundle.trades);
   const sanity = detectPoolDataIllusions(bundle.pool);
 
+  // v6.0 APEX: Empirical 168h CoinGecko OHLCV 4-Range Sweep (±5% / ±15% / ±30% / Full) in 0 extra API calls!
+  const sweepSpecs = [
+    { label: "±5% Tight", rangePct: 5, fullRange: false },
+    { label: "±15% Balanced", rangePct: 15, fullRange: false },
+    { label: "±30% Wide", rangePct: 30, fullRange: false },
+    { label: "Full Range (v2)", rangePct: 100, fullRange: true },
+  ];
+  const sweepRows = sweepSpecs.map((sp) => {
+    const r = replayHistoricalOhlcv({
+      candles: bundle.candles,
+      depositUsd: Number(depositUsd) || 10000,
+      rangePct: sp.rangePct,
+      fullRange: sp.fullRange || Boolean(rpc.fullRangeNative),
+      poolTvlUsd: bundle.pool.reserveUsd,
+      feeRatePct,
+      protocolCutPct,
+      timeframe,
+    });
+    return {
+      label: sp.label,
+      rangePct: sp.rangePct,
+      fullRange: sp.fullRange,
+      timeInRangePct: r.metrics.timeInRangePct,
+      estimatedFeesUsd: r.metrics.estimatedFeesUsd,
+      impermanentLossUsd: r.metrics.impermanentLossUsd,
+      netVsHodlUsd: r.metrics.netVsHodlUsd,
+      annualizedFeeAprPct: r.metrics.annualizedFeeAprPct,
+      riskGrade: r.metrics.riskGrade,
+    };
+  });
+  const bestSweep = [...sweepRows].sort((a, b) => b.netVsHodlUsd - a.netVsHodlUsd)[0] || sweepRows[0];
+
   // Convert quoteUsd into actual quote token units when quote token is non-stable (e.g. SOL)
   const quotePrice = bundle.pool.quotePriceUsd > 0 ? bundle.pool.quotePriceUsd : 1;
   const requiredQuoteTokens = replay.splitAtCurrent.quoteUsd / quotePrice;
@@ -183,6 +215,11 @@ export async function simulatePoolPosition({
       quoteUsd: replay.splitAtCurrent.quoteUsd,
     },
     replay,
+    rangeSweep168h: {
+      candleCount: replay.candleCount,
+      optimalRange: bestSweep?.label || "±15% Balanced",
+      rows: sweepRows,
+    },
     tradeFlow,
   };
 }
