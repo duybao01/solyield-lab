@@ -41,7 +41,8 @@ export function renderHomeHtml({ origin = "", apiTier = "coingecko-pro" } = {}) 
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      background: radial-gradient(circle at 82% 0%, rgba(245,158,11,0.05) 0%, var(--bg) 38%);
+      background: radial-gradient(circle at 82% 0%, rgba(245,158,11,0.14) 0%, transparent 42%), #07080b;
+      background-color: #07080b;
       color: var(--text);
       font-family: var(--sans);
       line-height: 1.48;
