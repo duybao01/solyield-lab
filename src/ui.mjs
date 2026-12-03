@@ -41,7 +41,7 @@ export function renderHomeHtml({ origin = "", apiTier = "coingecko-pro" } = {}) 
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      background: radial-gradient(circle at 82% 0%, rgba(245,158,11,0.11) 0%, var(--bg) 45%);
+      background: radial-gradient(circle at 82% 0%, rgba(245,158,11,0.05) 0%, var(--bg) 38%);
       color: var(--text);
       font-family: var(--sans);
       line-height: 1.48;
@@ -723,7 +723,7 @@ export function renderHomeHtml({ origin = "", apiTier = "coingecko-pro" } = {}) 
           "Formula: " + a.formula +
           " | TVL Share: " + a.tvlSharePct + "% | Boost: " + a.effectiveConcentrationBoost + "x (capped at 4.0x) | CoinGecko Endpoints: /onchain/networks/solana/pools + /ohlcv/hour + /trades";
 
-        const sw = d.rangeSweep168h;
+        const sw = sim.rangeSweep168h;
         if (sw && Array.isArray(sw.rows)) {
           $("sweep-optimal-badge").textContent = "Empirical Optimal (" + sw.candleCount + "h): " + sw.optimalRange;
           $("sweep-body").innerHTML = sw.rows
