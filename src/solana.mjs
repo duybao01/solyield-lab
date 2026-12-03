@@ -159,9 +159,8 @@ export async function solanaRpc(method, params, env = {}) {
   const primary = env.SOLANA_MAINNET_RPC || SOLANA_MAINNET_RPC;
   const attempts = [
     { url: primary, delayMs: 0 },
-    { url: primary, delayMs: 450 },
-    { url: primary, delayMs: 1100 },
     { url: SOLANA_MAINNET_FALLBACK_RPC, delayMs: 0 },
+    { url: "https://solana.drpc.org", delayMs: 0 },
   ];
 
   let lastErr = null;
@@ -170,7 +169,7 @@ export async function solanaRpc(method, params, env = {}) {
       await new Promise((r) => setTimeout(r, att.delayMs));
     }
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 9000);
+    const timer = setTimeout(() => ctrl.abort(), 3500);
     try {
       const res = await fetch(att.url, {
         method: "POST",

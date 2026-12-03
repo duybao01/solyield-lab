@@ -1,11 +1,15 @@
-# SolYield Lab
+# SolYield Lab v4.0
 
-> **Solana Concentrated LP Position Planner, Real-OHLCV Impermanent Loss Backtester & Cross-DEX Pool Comparator**
+> **Solana Concentrated LP Position Planner, 5-Tier CLMM IL Matrix, Real-OHLCV Backtester & Cross-DEX On-Chain Fee Comparator**
 > Built from scratch on **December 2, 2026** for **Long Tail: A CoinGecko API Hackathon on Solana (Track: Trading & Financial Markets)**.
 
+[![SolYield Lab CI](https://github.com/duybao01/solyield-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/duybao01/solyield-lab/actions/workflows/ci.yml)
 [![Live Cloudflare Worker](https://img.shields.io/badge/Live_Demo-Cloudflare_Workers-F38020?logo=cloudflare)](https://solyield-lab.tranduybaocloud2026.workers.dev)
+[![Try Solana Blink](https://img.shields.io/badge/Solana_Blink-dial.to_Preview-9945FF)](https://dial.to/?action=solana-action:https%3A%2F%2Fsolyield-lab.tranduybaocloud2026.workers.dev%2Fapi%2Factions%2Flp-plan)
 [![Demo Video](https://img.shields.io/badge/Video_Demo-YouTube_1080p_(2:41)-FF0000?logo=youtube)](https://youtu.be/kFtF47LBeow)
 [![Solana Mainnet RPC](https://img.shields.io/badge/Solana_Mainnet-On--Chain_DEX_Fee_Decoder-14F195)](https://solyield-lab.tranduybaocloud2026.workers.dev/api/compare?pair=SOL%20USDC)
+
+![SolYield Lab v4.0 — Interactive 5-Tier CLMM IL Matrix & Cross-DEX Comparator](screenshots/solyield-v4-dashboard.png)
 [![Solana Blinks](https://img.shields.io/badge/Solana_Blinks-v2.1.3_Mainnet_Verified-06b6d4)](https://solyield-lab.tranduybaocloud2026.workers.dev/actions.json)
 [![Data by CoinGecko](https://img.shields.io/badge/Data_Provided_By-CoinGecko-8DC63F)](https://www.coingecko.com)
 
