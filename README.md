@@ -11,9 +11,9 @@
 [![Solana Blinks](https://img.shields.io/badge/Solana_Blinks-v2.1.3_Actions_Manifest-06b6d4)](https://solyield-lab.tranduybaocloud2026.workers.dev/actions.json)
 [![Data by CoinGecko](https://img.shields.io/badge/Data_Provided_By-CoinGecko-8DC63F)](https://www.coingecko.com)
 
-![SolYield Lab v6.0 APEX — Bloomberg Amber-Obsidian CLMM Trading Desk & 168h OHLCV Sweeper](screenshots/solyield-v6-dashboard.png)
+![SolYield Lab v6.1 — Live Cross-DEX Pool Comparator & On-Chain Fee Decoder](screenshots/v61-01-dashboard.png)
 
-The Worker reports its deployed version and build commit at [`/health`](https://solyield-lab.tranduybaocloud2026.workers.dev/health). The screenshots below show v6.0.
+The Worker reports its deployed version and build commit at [`/health`](https://solyield-lab.tranduybaocloud2026.workers.dev/health). The screenshots below are live captures from the deployed v6.1 Worker (`1440x900`).
 The script in [`demo/`](demo/) assembles the existing video from screenshots and title cards. A v6.1 demo requires a fresh browser capture of the live application.
 
 ---
@@ -27,16 +27,16 @@ The script in [`demo/`](demo/) assembles the existing video from screenshots and
 
 ---
 
-## Live Screenshots
+## Live v6.1 Screenshots
 
 ### 1. Cross-DEX Pool Comparator (Live Solana Mainnet On-Chain Fee Decoding + Proprietary AMM Guard)
-![SolYield Lab Cross-DEX Pool Comparator](screenshots/01-solyield-comparator.png)
+![SolYield Lab v6.1 Cross-DEX Pool Comparator](screenshots/v61-01-dashboard.png)
 
-### 2. Concentrated LP Real-OHLCV Historical Backtester, Payoff Curve & LVR Orderflow Monitor
-![SolYield Lab Backtester & Payoff Curve](screenshots/02-solyield-backtester.png)
+### 2. Live Jupiter Rebalance Cross-Check & CoinGecko Analyst+ Megafilter Screener
+![SolYield Lab v6.1 Live Jupiter Rebalance Quote & CoinGecko Megafilter](screenshots/v61-02-live-engine.png)
 
-### 3. Read-Only Ed25519 ATA Wallet LP Readiness & Verified Solana Mainnet Blinks v2.1.3 Attestation
-![SolYield Lab Wallet Readiness & Solana Blinks](screenshots/03-solyield-wallet-blinks.png)
+### 3. 5-Tier CLMM Sensitivity Matrix, Wallet Readiness & Verified Solana Mainnet Blinks v2.1.3 Attestation
+![SolYield Lab v6.1 CLMM Sensitivity Matrix & Verified Solana Mainnet Blink](screenshots/v61-03-onchain-proof.png)
 
 ---
 
