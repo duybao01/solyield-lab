@@ -824,7 +824,7 @@ export function calibrateOrcaTradedEvent(event, { feeRateRaw, protocolFeeRateRaw
 }
 
 export async function calibratePoolFeesFromFinalizedTx({
-  poolAddress, onchainPool, candidateSignatures = [], env = {}, maxSignatures = 60, maxTransactions = 30,
+  poolAddress, onchainPool, candidateSignatures = [], env = {}, maxSignatures = 12, maxTransactions = 30,
 }) {
   if (!isValidSolanaAddress(poolAddress)) {
     return { verified: false, status: "INVALID_POOL_ADDRESS", poolAddress, reason: "Invalid Solana pool address" };
@@ -858,8 +858,9 @@ export async function calibratePoolFeesFromFinalizedTx({
   const options = { commitment: "finalized" };
   const isValidSignature = (signature) =>
     typeof signature === "string" && /^[1-9A-HJ-NP-Za-km-z]{64,88}$/.test(signature);
+  const transactionLimit = Math.min(maxSignatures, maxTransactions);
   const hintCandidates = [...new Set(candidateSignatures.filter(isValidSignature))]
-    .slice(0, Math.min(12, maxTransactions))
+    .slice(0, Math.min(12, transactionLimit))
     .map((signature) => ({ signature, slot: null, source: "trade-hint" }));
   let candidatesScanned = 0;
   let transactionsLoaded = 0;
@@ -940,7 +941,7 @@ export async function calibratePoolFeesFromFinalizedTx({
 
   let signatureLookupFailed = false;
   let result = await inspectCandidates(hintCandidates);
-  if (!result) {
+  if (!result && candidatesScanned < transactionLimit) {
     const signatures = await solanaRpc("getSignaturesForAddress", [poolAddress, { ...options, limit: maxSignatures }], env)
       .catch(() => null);
     if (Array.isArray(signatures)) {
@@ -948,7 +949,8 @@ export async function calibratePoolFeesFromFinalizedTx({
       const rpcCandidates = signatures.filter((entry) => entry?.err === null &&
         isValidSignature(entry.signature) && !checkedHints.has(entry.signature) &&
         Number.isSafeInteger(entry.slot) && entry.slot > 0 &&
-        (!entry.confirmationStatus || entry.confirmationStatus === "finalized")).slice(0, maxTransactions);
+        (!entry.confirmationStatus || entry.confirmationStatus === "finalized"))
+        .slice(0, transactionLimit - candidatesScanned);
       result = await inspectCandidates(rpcCandidates);
     } else if (!hintCandidates.length) {
       return unavailable("RPC_UNAVAILABLE", "Finalized signature lookup failed");

@@ -255,7 +255,7 @@ async function loadPoolReplayData({
 
 async function replayPoolPosition({
   depositUsd = 10000, rangePct = 10, fullRange = false, feeOverridePct = null, includeCalibration = true, env = {},
-  windowStartTs, windowEndTs,
+  windowStartTs, windowEndTs, maxSignatures,
 }, { bundle, candles, rpc, solanaSlot, poolAddress, priceTokenMint }) {
   const frozenOhlcv = await freezeOhlcvSnapshot({ poolAddress, timeframe: bundle.timeframe,
     source: bundle.ohlcvSource, candles, fetchedAt: bundle.ohlcvFetchedAt });
@@ -349,7 +349,7 @@ async function replayPoolPosition({
 
   const candidateSignatures = [...new Set((bundle.trades || []).map((trade) => trade?.attributes?.tx_hash).filter(Boolean))];
   const calibration = includeCalibration && rpc.ownerProgram === DEX_PROGRAMS.ORCA_WHIRLPOOL
-    ? await calibratePoolFeesFromFinalizedTx({ poolAddress, onchainPool: rpc, candidateSignatures, env })
+    ? await calibratePoolFeesFromFinalizedTx({ poolAddress, onchainPool: rpc, candidateSignatures, env, maxSignatures })
     : null;
 
   return {
@@ -555,8 +555,8 @@ export async function compareTwoPoolsHeadToHead({
       422, { windowStartTs, windowEndTs, windowCoverageRatio });
   }
   const [poolA, poolB] = await Promise.all([
-    replayPoolPosition({ ...settings, env }, { ...dataA, candles: commonA }),
-    replayPoolPosition({ ...settings, env }, { ...dataB, candles: commonB }),
+    replayPoolPosition({ ...settings, env, maxSignatures: 4 }, { ...dataA, candles: commonA }),
+    replayPoolPosition({ ...settings, env, maxSignatures: 4 }, { ...dataB, candles: commonB }),
   ]);
 
   const { baseMint, baseSymbol, quoteSymbol } = poolA.pool;

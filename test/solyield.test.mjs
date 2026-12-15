@@ -1266,6 +1266,16 @@ test("Automatic head-to-head excludes flagged pools and manual replay uses only 
     [safeA, raydiumAmmFixture(safeA)],
     [safeB, raydiumAmmFixture(safeB)],
   ]);
+  const orcaPools = [fixtureAddress(231), fixtureAddress(232)];
+  for (const [index, address] of orcaPools.entries()) {
+    const fixture = raydiumAmmFixture(address);
+    fixture.account = whirlpoolAccount({ vaultA: fixtureAddress(233 + index * 2), vaultB: fixtureAddress(234 + index * 2) });
+    fixture.pool.relationships.dex.data.id = "orca";
+    fixtures.set(address, fixture);
+  }
+  const signatures = orcaPools.map((_, poolIndex) =>
+    Array.from({ length: 8 }, (_, index) => encodeBase58(Buffer.alloc(64, 40 + poolIndex * 8 + index))));
+  const transactionLookups = [];
   const currentBarStart = 1_730_001_600;
   t.mock.timers.enable({ apis: ["Date"], now: (currentBarStart + 10) * 1000 });
   assert.equal(currentBarStart % 3600, 0);
@@ -1275,8 +1285,21 @@ test("Automatic head-to-head excludes flagged pools and manual replay uses only 
     const url = new URL(input);
     if (url.origin === fixtureRpc) {
       const { method, params } = JSON.parse(init.body);
+      if (method === "getSignaturesForAddress") {
+        const poolSignatures = signatures[orcaPools.indexOf(params[0])];
+        return Response.json({ result: poolSignatures.map((signature) => ({ signature, slot: 123, err: null })) });
+      }
+      if (method === "getTransaction") {
+        transactionLookups.push(params[0]);
+        return Response.json({ result: null });
+      }
       assert.equal(method, "getMultipleAccounts");
-      return Response.json({ result: { context: { slot: 400_000_000 }, value: params[0].map((address) => fixtures.get(address).account) } });
+      const accounts = params[0].map((address) => {
+        if (address === WSOL_MINT) return mintFixture(9);
+        if (address === unitQuoteMint) return mintFixture(6);
+        return fixtures.get(address).account;
+      });
+      return Response.json({ result: { context: { slot: 400_000_000 }, value: accounts } });
     }
     if (url.pathname.endsWith("/search/pools")) {
       const select = url.searchParams.get("query") === "SOL TEST" ? [flagged, safeA] : [flagged, safeA, safeB];
@@ -1330,6 +1353,11 @@ test("Automatic head-to-head excludes flagged pools and manual replay uses only 
   assert.deepEqual(manual.poolA.frozenOhlcv.candles[0].slice(6), [200, 100, 400, 200]);
   assert.equal((await verifyAuditBundleOffline(await buildReproducibleAuditBundle(manual))).offlineIntegrityVerified, true);
   assert.match(renderHomeHtml(), /class="pill rose"[^\n]+Flagged pool/);
+  await compareTwoPoolsHeadToHead({ poolAAddress: orcaPools[0], poolBAddress: orcaPools[1], env: fixtureEnv });
+  for (const poolSignatures of signatures) {
+    const scanned = new Set(transactionLookups.filter((signature) => poolSignatures.includes(signature)));
+    assert.ok(scanned.size > 0 && scanned.size <= 4);
+  }
 });
 
 test("Wallet derives Token-2022 ATA from the mint owner and reserves 0.02 native SOL", async (t) => {
@@ -3090,6 +3118,36 @@ test("Orca calibration reports RPC outage when finalized transactions yield HTTP
   assert.equal(result.candidatesScanned, 2);
   assert.equal(result.rpcFailures, 1);
   assert.deepEqual(result.skippedMismatches, []);
+});
+
+test("Orca calibration caps finalized transaction lookups at eight across hints and RPC discovery", async (t) => {
+  const address = fixtureAddress(244);
+  const account = whirlpoolAccount({ vaultA: fixtureAddress(98), vaultB: fixtureAddress(99) });
+  const signatures = Array.from({ length: 11 }, (_, index) => encodeBase58(Buffer.alloc(64, index + 24)));
+  const hints = signatures.slice(0, 3);
+  const lookups = [];
+  const signatureLookups = [];
+  mockFixtureFetch(t, async (input, init) => {
+    const { method, params } = JSON.parse(init.body);
+    if (method === "getMultipleAccounts") {
+      if (params[0][0] === address) return raydiumAccountResponse(input, init, address, account);
+      assert.deepEqual(params[0], [WSOL_MINT, unitQuoteMint]);
+      return Response.json({ result: { context: { slot: 400_000_000 }, value: [mintFixture(9), mintFixture(6)] } });
+    }
+    if (method === "getSignaturesForAddress") {
+      signatureLookups.push(params);
+      return Response.json({ result: signatures.slice(3).map((signature) => ({ signature, slot: 123, err: null })) });
+    }
+    assert.equal(method, "getTransaction");
+    lookups.push(params[0]);
+    return Response.json({ result: null });
+  });
+  const result = await calibratePoolFeesFromFinalizedTx({ poolAddress: address, candidateSignatures: hints,
+    env: fixtureEnv, maxSignatures: 8 });
+  assert.deepEqual(signatureLookups, [[address, { commitment: "finalized", limit: 8 }]]);
+  assert.deepEqual(lookups, signatures.slice(0, 8));
+  assert.equal(result.status, "CALIBRATION_UNVERIFIED");
+  assert.equal(result.candidatesScanned, 8);
 });
 
 test("Retry-After accepts a leap second in all HTTP-date formats", () => {
