@@ -39,10 +39,7 @@ jobs:
           await request('/api/il-matrix?deposit=10000&baseAprPct=28', 200);
           await request('/api/il-matrix?deposit=1e308&baseAprPct=1e308', 400);
           NODE
-      - run: npm run test:all
-        env:
-          COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
-          HELIUS_MAINNET_RPC: ${{ secrets.HELIUS_MAINNET_RPC }}
+      - run: npm test
   live:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
