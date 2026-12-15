@@ -14,7 +14,9 @@ import {
   fetchSolanaBenchmarks,
   buildVerifiedMainnetLpPlanTx,
 } from "./engine.mjs";
-import { getApiTier } from "./coingecko.mjs";
+import { getApiTier, fetchPoolMetadata, fetchMegafilterSolanaPools } from "./coingecko.mjs";
+import { inspectDexPoolsOnChain } from "./solana.mjs";
+import { fetchLiveJupiterRebalanceQuote } from "./jupiter.mjs";
 import { computeClmmSensitivityMatrix, MIN_IL_MATRIX_DEPOSIT_USD } from "./math.mjs";
 import { isValidSolanaAddress } from "./solana.mjs";
 import { OWNERSHIP_DISCLOSURE, renderHomeHtml } from "./ui.mjs";
@@ -27,6 +29,32 @@ const DEMO_FEE_PAYER = "vines1vzrYbzLMRdu58ou5XTby4qAqVRLmqo36NKPTg";
 const MAX_DEPOSIT_USD = 1e12;
 const MAX_BASE_APR_PCT = 100_000;
 const RANGE_PCT_ERROR = "rangePct must be between 0.1 and 95.";
+
+function decimalFraction(value) {
+  const text = String(value);
+  const match = /^(\d+)(?:\.(\d*))?(?:e([+-]?\d+))?$/i.exec(text);
+  if (!match) throw new RangeError("Amount inputs must be finite non-negative decimals");
+  const fraction = match[2] ?? "";
+  const exponent = Number(match[3] ?? 0) - fraction.length;
+  const numerator = BigInt(`${match[1]}${fraction}`);
+  return exponent >= 0 ? [numerator * 10n ** BigInt(exponent), 1n] : [numerator, 10n ** BigInt(-exponent)];
+}
+
+export function usdToAtomicAmount(usd, priceUsd, decimals) {
+  if (!Number.isFinite(usd) || usd <= 0 || !Number.isFinite(priceUsd) || priceUsd <= 0 ||
+      !Number.isInteger(decimals) || decimals < 0 || decimals > 30) throw new RangeError("Invalid USD amount, price, or token decimals");
+  const [usdN, usdD] = decimalFraction(usd);
+  const [priceN, priceD] = decimalFraction(priceUsd);
+  return (usdN * priceD * 10n ** BigInt(decimals) / (usdD * priceN)).toString();
+}
+
+export function validateDecodedPoolMints(pool, decoded) {
+  if (!Array.isArray(decoded?.tokenMints) || decoded.tokenMints.length !== 2 ||
+      !decoded.tokenMints.includes(pool?.baseMint) || !decoded.tokenMints.includes(pool?.quoteMint) ||
+      decoded.tokenMints[0] === decoded.tokenMints[1] || pool.baseMint === pool.quoteMint) {
+    throw Object.assign(new Error("CoinGecko pool token mints do not match the decoded on-chain pool"), { status: 422, code: "POOL_MINT_MISMATCH" });
+  }
+}
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -171,6 +199,38 @@ export default {
       if (path === "/api/benchmarks") {
         const data = await fetchSolanaBenchmarks(env);
         return jsonRes(data);
+      }
+
+      if (path === "/api/megafilter" && request.method === "GET") {
+        const p = url.searchParams;
+        const number = (key, fallback) => p.has(key) && p.get(key).trim() !== "" ? Number(p.get(key)) : p.has(key) ? NaN : fallback;
+        const data = await fetchMegafilterSolanaPools({ minReserveUsd: number("minReserveUsd", 50000), minVolume24hUsd: number("minVolume24hUsd", 25000), sort: p.get("sort") ?? "h24_volume_usd_desc", limit: number("limit", 12) }, env);
+        return jsonRes({ ...data, ownershipDisclosure: OWNERSHIP_DISCLOSURE });
+      }
+
+      if (path === "/api/rebalance-quote" && request.method === "GET") {
+        const poolAddress = (url.searchParams.get("pool") ?? "").trim();
+        const depositUsd = Number(url.searchParams.get("depositUsd"));
+        const rawSlippage = url.searchParams.get("slippageBps");
+        const slippageBps = rawSlippage === null ? 50 : Number(rawSlippage);
+        if (!isValidSolanaAddress(poolAddress)) return jsonRes({ error: "pool must be a valid Solana address" }, 400);
+        if (!Number.isFinite(depositUsd) || depositUsd <= 0 || depositUsd > 10_000_000) return jsonRes({ error: "depositUsd must be in (0, 10000000]" }, 400);
+        if (!Number.isInteger(slippageBps) || slippageBps < 1 || slippageBps > 5000) return jsonRes({ error: "slippageBps must be an integer in [1, 5000]" }, 400);
+        const { pool, source } = await fetchPoolMetadata(poolAddress, env);
+        const decoded = (await inspectDexPoolsOnChain([{ address: poolAddress }], env, { fresh: true })).byAddress.get(poolAddress);
+        if (!decoded?.rpcVerified || !Number.isFinite(decoded.feeRatePct) || !Array.isArray(decoded.decimals) || decoded.decimals.length !== 2) throw Object.assign(new Error("Live pool fee or mint decimals could not be verified"), { status: 503, code: "ONCHAIN_POOL_UNVERIFIED" });
+        validateDecodedPoolMints(pool, decoded);
+        const oriented = decoded.tokenMints?.[0] === pool.baseMint ? [decoded.decimals[0], decoded.decimals[1]] : decoded.tokenMints?.[1] === pool.baseMint ? [decoded.decimals[1], decoded.decimals[0]] : null;
+        if (!oriented || !Number.isFinite(pool.basePriceUsd) || pool.basePriceUsd <= 0) throw Object.assign(new Error("Live CoinGecko base token price or matching mint decimals unavailable"), { status: 503, code: "POOL_PRICE_UNAVAILABLE" });
+        const rebalanceLegUsd = depositUsd / 2;
+        const amountRaw = usdToAtomicAmount(rebalanceLegUsd, pool.basePriceUsd, oriented[0]);
+        if (amountRaw === "0") throw Object.assign(new Error("Rebalance leg is below one base token atomic unit"), { status: 422, code: "AMOUNT_TOO_SMALL" });
+        const jupiterQuote = await fetchLiveJupiterRebalanceQuote({ inputMint: pool.baseMint, outputMint: pool.quoteMint, amountRaw, slippageBps }, env);
+        const poolFeeBps = Number((decoded.feeRatePct * 100).toFixed(6));
+        const executionVsPoolFeeBps = Number((jupiterQuote.priceImpactBps - poolFeeBps).toFixed(2));
+        return jsonRes({ poolAddress, rebalanceLegUsd, inputMint: pool.baseMint, outputMint: pool.quoteMint, amountRaw, poolFeeBps, jupiterQuote,
+          executionVsPoolFeeBps, executableVerdict: executionVsPoolFeeBps <= 0 ? "WITHIN_POOL_FEE" : "EXCEEDS_POOL_FEE",
+          ownershipDisclosure: OWNERSHIP_DISCLOSURE, attribution: "Data provided by CoinGecko", coinGeckoSource: source });
       }
 
       const params = url.searchParams;
@@ -486,11 +546,14 @@ export default {
         return jsonRes({ error: err.message, code: err.code, blocked: true, details: err.details, path }, err.status || 422, headers);
       }
       if (err?.status === 429 || err?.code === "COINGECKO_RATE_LIMITED") {
-        return jsonRes({ error: err.message, code: err.code || "COINGECKO_RATE_LIMITED", blocked: true, path }, 429, headers);
+        return jsonRes({ error: err.message, code: err.code || "COINGECKO_RATE_LIMITED", retryAfterMs: err.retryAfterMs ?? null, blocked: true, path }, 429, headers);
       }
-      if (err?.code === "COINGECKO_UNAVAILABLE" || err?.code === "SOLANA_RPC_UNAVAILABLE") {
+      if (err?.code === "COINGECKO_UNAVAILABLE" || err?.code === "SOLANA_RPC_UNAVAILABLE" || err?.code === "MEGAFILTER_UNAVAILABLE" || err?.code === "COINGECKO_PRO_REQUIRED" || err?.code === "ONCHAIN_POOL_UNVERIFIED" || err?.code === "POOL_PRICE_UNAVAILABLE") {
         return jsonRes({ error: err.message, code: err.code, blocked: true, path }, 503, headers);
       }
+      if (err?.code === "JUPITER_REDIRECT") return jsonRes({ error: err.message, code: err.code, blocked: true, path }, 502, headers);
+      if (err?.code?.startsWith("JUPITER_") && err.status) return jsonRes({ error: err.message, code: err.code, retryAfterMs: err.retryAfterMs ?? null, blocked: true, path }, err.status, headers);
+      if (Number.isInteger(err?.status) && err.status >= 400 && err.status < 500) return jsonRes({ error: err.message, code: err.code, blocked: true, path }, err.status, headers);
       return jsonRes(
         {
           error: err?.message || "Internal server error",

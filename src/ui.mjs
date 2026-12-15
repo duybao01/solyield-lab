@@ -286,6 +286,16 @@ export function renderHomeHtml({ origin = "", apiTier = "coingecko-pro" } = {}) 
       <div class="formula-box" id="excluded-pools-box" hidden></div>
     </section>
 
+    <section class="card" id="live-tools-section">
+      <div class="card-hd"><div><h2>Live Jupiter Rebalance Cross-Check</h2><div class="hint">Cross-check a live executable Jupiter quote against the decoded pool fee. Quote only; no transaction is submitted.</div></div></div>
+      <div class="input-group"><input id="rebalance-pool" value="Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE" aria-label="Solana pool address"/><input id="rebalance-deposit" type="number" min="0.01" max="10000000" value="1000" aria-label="Deposit USD"/><button class="btn" id="rebalance-run">Fetch live quote</button></div>
+      <pre id="rebalance-result" role="status"></pre>
+      <div class="card-hd"><div><h2>CoinGecko Megafilter Screener</h2><div class="hint">Live Solana pools filtered by reserve and 24h volume; Analyst/Pro access required.</div></div></div>
+      <div class="input-group"><input id="megafilter-reserve" type="number" min="0" value="50000" aria-label="Minimum reserve USD"/><input id="megafilter-volume" type="number" min="0" value="25000" aria-label="Minimum 24h volume USD"/><button class="btn secondary" id="megafilter-run">Screen live pools</button></div>
+      <pre id="megafilter-result" role="status"></pre>
+      <a class="cg-attr" href="https://www.coingecko.com" target="_blank" rel="noopener">Data provided by CoinGecko ↗</a><p><strong>Ownership Disclosure:</strong> ${OWNERSHIP_DISCLOSURE}</p>
+    </section>
+
     <!-- Section 2: Concentrated LP Backtester & Payoff Simulator -->
     <section class="card" id="sim-section">
       <div class="card-hd">
@@ -537,6 +547,17 @@ export function renderHomeHtml({ origin = "", apiTier = "coingecko-pro" } = {}) 
       function errorText(err) {
         return (err.code ? err.code + " · " : "") + err.message;
       }
+
+      $("rebalance-run").addEventListener("click", async () => {
+        const out = $("rebalance-result"); out.textContent = "Fetching live pool, Mainnet fee, and Jupiter quote…";
+        try { out.textContent = JSON.stringify(await getJson("/api/rebalance-quote?pool=" + encodeURIComponent($("rebalance-pool").value) + "&depositUsd=" + encodeURIComponent($("rebalance-deposit").value)), null, 2); }
+        catch (err) { out.textContent = errorText(err); }
+      });
+      $("megafilter-run").addEventListener("click", async () => {
+        const out = $("megafilter-result"); out.textContent = "Querying CoinGecko Analyst+ Megafilter…";
+        try { out.textContent = JSON.stringify(await getJson("/api/megafilter?minReserveUsd=" + encodeURIComponent($("megafilter-reserve").value) + "&minVolume24hUsd=" + encodeURIComponent($("megafilter-volume").value)), null, 2); }
+        catch (err) { out.textContent = errorText(err); }
+      });
 
       async function loadBenchmarks() {
         try {

@@ -53,6 +53,17 @@ The script in [`demo/`](demo/) assembles the existing video from screenshots and
 | `GET /onchain/networks/solana/tokens/{mint}/pools?sort=h24_volume_usd_desc` | Custom SPL mint pool comparison sorted by live 24h volume |
 | `GET /onchain/networks/solana/pools/{pool}/ohlcv/{hour\|day}?aggregate=1` | `currency=token` for the pool price ratio and `currency=usd` for USD valuation and volume. Both requests use the same token orientation. |
 | `GET /onchain/networks/solana/pools/{pool}/trades` | Live recent swap fills for LVR / adverse selection & whale-flow risk analysis |
+| `GET /onchain/pools/megafilter?networks=solana&sort=h24_volume_usd_desc&reserve_in_usd_min=...&h24_volume_usd_min=...&page=1` | CoinGecko Analyst/Pro Solana pool screener (`/api/megafilter`; requires Pro key; no synthetic public fallback) |
+
+The read-only `GET /api/rebalance-quote?pool={POOL}&depositUsd={USD}&slippageBps=50` verifies the pool fee and token decimals from Solana Mainnet, uses CoinGecko's live base token USD price to size a 50% rebalance leg, then fetches a live Jupiter quote (`lite-api.jup.ag`, alternate `api.jup.ag` only for eligible errors). `priceImpactPct` is a fractional price impact, so `0.0001` corresponds to 1 basis point; the endpoint reports its absolute value in bps and compares it with the decoded pool fee. It never submits a transaction. Both new API endpoints return CoinGecko attribution and the ownership disclosure.
+
+Verify the new live calls together with the existing replay suite:
+
+```bash
+npm run test:all
+curl --fail-with-body -sS 'http://localhost:8787/api/rebalance-quote?pool=Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE&depositUsd=100'
+curl --fail-with-body -sS 'http://localhost:8787/api/megafilter?minReserveUsd=50000&minVolume24hUsd=25000&limit=12'
+```
 
 Replay joins the two OHLCV feeds by timestamp and freezes ten values per candle as `[timestamp, ratioOpen, ratioHigh, ratioLow, ratioClose, volumeUsd, baseOpenUsd, quoteOpenUsd, baseCloseUsd, quoteCloseUsd]`. It derives both quote USD prices using the respective open and close ratios. Position entry uses the first candle's USD open prices, and LP and HODL valuation use each candle's USD close prices.
 

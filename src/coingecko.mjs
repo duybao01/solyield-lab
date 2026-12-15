@@ -313,6 +313,61 @@ export function normalizePool(rawPool, includedMap = new Map()) {
   };
 }
 
+export function validateMegafilterRows(rows, included = []) {
+  const includedMap = indexIncluded(included);
+  if (!Array.isArray(rows)) throw apiError("CoinGecko Megafilter response is invalid", 503, "MEGAFILTER_UNAVAILABLE");
+  for (const row of rows) {
+    const a = row?.attributes;
+    const rel = row?.relationships;
+    const baseId = rel?.base_token?.data?.id;
+    const quoteId = rel?.quote_token?.data?.id;
+    const base = includedMap.get(`token:${baseId}`);
+    const quote = includedMap.get(`token:${quoteId}`);
+    const rawReserve = a?.reserve_in_usd;
+    const rawVolume = a?.volume_usd?.h24;
+    const reserve = typeof rawReserve === "number" || (typeof rawReserve === "string" && rawReserve.trim() !== "") ? Number(rawReserve) : NaN;
+    const volume = typeof rawVolume === "number" || (typeof rawVolume === "string" && rawVolume.trim() !== "") ? Number(rawVolume) : NaN;
+    if (!a || typeof a.address !== "string" || !isValidSolanaAddress(a.address) ||
+        typeof a.name !== "string" || a.name.trim() === "" ||
+        !base || !quote || !isValidSolanaAddress(base.address) || !isValidSolanaAddress(quote.address) || base.address === quote.address ||
+        !Number.isFinite(reserve) || reserve < 0 || !Number.isFinite(volume) || volume < 0) {
+      throw apiError("CoinGecko Megafilter contains a malformed pool row", 503, "MEGAFILTER_UNAVAILABLE");
+    }
+  }
+  return includedMap;
+}
+
+export async function fetchPoolMetadata(poolAddress, env = {}) {
+  if (!isValidSolanaAddress(poolAddress)) throw apiError("Invalid Solana pool address", 400, "INVALID_POOL_ADDRESS");
+  const result = await fetchOnchain(`/networks/solana/pools/${encodeURIComponent(poolAddress)}?include=base_token,quote_token,dex`, env, 60000);
+  const pool = normalizePool(result.data?.data, indexIncluded(result.data?.included));
+  if (pool.address !== poolAddress || !isValidSolanaAddress(pool.baseMint) || !isValidSolanaAddress(pool.quoteMint) || pool.baseMint === pool.quoteMint) {
+    throw apiError("CoinGecko pool identity or token metadata is invalid", 503, "POOL_METADATA_UNAVAILABLE");
+  }
+  return { pool, source: result.source };
+}
+
+export async function fetchMegafilterSolanaPools({ minReserveUsd = 50000, minVolume24hUsd = 25000, sort = "h24_volume_usd_desc", limit = 12 } = {}, env = {}) {
+  if (!Number.isFinite(minReserveUsd) || minReserveUsd < 0 || minReserveUsd > 1e12 ||
+      !Number.isFinite(minVolume24hUsd) || minVolume24hUsd < 0 || minVolume24hUsd > 1e12 ||
+      !Number.isInteger(limit) || limit < 1 || limit > 100 || sort !== "h24_volume_usd_desc") {
+    throw apiError("Megafilter bounds or sort are invalid", 400, "INVALID_MEGAFILTER");
+  }
+  if (!env.COINGECKO_API_KEY) throw apiError("CoinGecko OnChain Megafilter requires an Analyst/Pro API key", 503, "COINGECKO_PRO_REQUIRED");
+  const qs = new URLSearchParams({ include: "base_token,quote_token,dex", networks: "solana", sort, reserve_in_usd_min: String(minReserveUsd), h24_volume_usd_min: String(minVolume24hUsd), page: "1" });
+  const cacheKey = `onchain:coingecko-pro:megafilter:${qs}`;
+  const cached = getCached(cacheKey);
+  const result = cached ?? await (async () => {
+    const data = await fetchJson(`${CG_PRO_BASE}/onchain/pools/megafilter?${qs}`, { "x-cg-pro-api-key": env.COINGECKO_API_KEY });
+    const value = { source: "coingecko-pro-onchain", data, fetchedAt: new Date().toISOString() };
+    setCached(cacheKey, value, 30000);
+    return value;
+  })();
+  const rows = result.data?.data;
+  const includedMap = validateMegafilterRows(rows, result.data?.included);
+  return { source: result.source, pools: rows.slice(0, limit).map((row) => normalizePool(row, includedMap)), attribution: "Data provided by CoinGecko" };
+}
+
 /**
  * Fetch live Solana ecosystem spot benchmarks via CoinGecko `/simple/price`.
  */

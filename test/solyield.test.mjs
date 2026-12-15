@@ -70,7 +70,6 @@ test("1. Pure CLMM & Constant-Product Impermanent Loss math matches analytical f
   assert.equal(evAbove.baseNow, 0);
   assert.ok(evAbove.ilUsd < 0, "Moving above range incurs negative IL vs HODL");
 });
-
 test("2. Historical OHLCV replay enforces out-of-range $0 fees & protocol fee cuts", () => {
   // 4 candles: 2 inside [90, 110], 2 completely outside [120, 130]
   const candles = [

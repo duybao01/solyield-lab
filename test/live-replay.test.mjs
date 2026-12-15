@@ -33,6 +33,21 @@ function assertVerifiedPool(pool) {
   assert.ok(pool.onchain.feeRatePct > 0);
 }
 
+test("live Jupiter rebalance quote and CoinGecko Analyst+ Megafilter endpoints", liveTestOptions, async () => {
+  const rebalance = await worker.fetch(new Request(`https://solyield-live.test/api/rebalance-quote?pool=${ORCA_SOL_USDC}&depositUsd=100`), env);
+  assert.equal(rebalance.status, 200, await rebalance.clone().text());
+  const quote = await rebalance.json();
+  assert.equal(quote.poolAddress, ORCA_SOL_USDC);
+  assert.ok(quote.jupiterQuote.outAmount && quote.jupiterQuote.routeLabels.length >= 0);
+  assert.equal(quote.attribution, "Data provided by CoinGecko");
+
+  const megafilter = await worker.fetch(new Request("https://solyield-live.test/api/megafilter"), env);
+  assert.equal(megafilter.status, 200, await megafilter.clone().text());
+  const screened = await megafilter.json();
+  assert.ok(Array.isArray(screened.pools));
+  assert.equal(screened.attribution, "Data provided by CoinGecko");
+});
+
 async function assertFrozenReplay(sim, minCandles) {
   assertVerifiedPool(sim.pool);
   assert.equal(sim.frozenOhlcv.poolAddress, sim.pool.address);
