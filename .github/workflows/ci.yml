@@ -14,6 +14,68 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: npm test
+      - name: Smoke-test the checked-out Worker
+        env:
+          BUILD_COMMIT: ${{ github.sha }}
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import worker from './src/worker.mjs';
+          const { BUILD_COMMIT } = process.env;
+          assert.match(BUILD_COMMIT, /^[0-9a-f]{40}$/);
+          async function request(path, expectedStatus) {
+            const response = await worker.fetch(new Request('https://solyield.test' + path), { BUILD_COMMIT });
+            assert.equal(response.status, expectedStatus, path);
+            console.log('GET ' + path + ' ' + response.status);
+            return response;
+          }
+          const health = await (await request('/health', 200)).json();
+          assert.equal(health.ok, true);
+          assert.equal(health.buildCommit, BUILD_COMMIT);
+          assert.equal(health.failClosed, true);
+          console.log('buildCommit=' + health.buildCommit + ' failClosed=' + health.failClosed);
+          await request('/actions.json', 200);
+          await request('/api/il-matrix', 400);
+          await request('/api/il-matrix?deposit=10000&baseAprPct=28', 200);
+          await request('/api/il-matrix?deposit=1e308&baseAprPct=1e308', 400);
+          NODE
+      - run: npm run test:all
+        env:
+          COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
+          HELIUS_MAINNET_RPC: ${{ secrets.HELIUS_MAINNET_RPC }}
+  live:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
       - name: Verify Live Cloudflare Production Worker & Actions Manifest
-        run: curl -fsSL https://solyield-lab.tranduybaocloud2026.workers.dev/health && curl -fsSL https://solyield-lab.tranduybaocloud2026.workers.dev/actions.json
+        env:
+          EXPECTED_BUILD_COMMIT: ${{ vars.EXPECTED_BUILD_COMMIT }}
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { readFileSync } from 'node:fs';
+          const origin = 'https://solyield-lab.tranduybaocloud2026.workers.dev';
+          const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
+          const request = (path) => fetch(origin + path, { redirect: 'error', signal: AbortSignal.timeout(15_000) });
+          const healthResponse = await request('/health');
+          assert.equal(healthResponse.status, 200);
+          const health = await healthResponse.json();
+          assert.equal(health.ok, true);
+          assert.equal(health.failClosed, true);
+          assert.equal(health.version, version, 'Production Worker version differs from package.json');
+          assert.match(health.buildCommit, /^[0-9a-f]{7,40}$/, `Expected deployed git SHA in /health, got ${health.buildCommit}`);
+          const expectedCommit = (process.env.EXPECTED_BUILD_COMMIT || process.env.GITHUB_SHA || "").trim();
+          assert.match(expectedCommit, /^[0-9a-f]{7,40}$/i, `Expected 7-40 hex SHA in EXPECTED_BUILD_COMMIT/GITHUB_SHA, got ${expectedCommit}`);
+          assert.ok(health.buildCommit.toLowerCase().startsWith(expectedCommit.toLowerCase()) ||
+            expectedCommit.toLowerCase().startsWith(health.buildCommit.toLowerCase()),
+            `Live buildCommit ${health.buildCommit} does not match expected ${expectedCommit}`);
+          console.log('GET /health 200 · ok=true · failClosed=true · buildCommit=' + health.buildCommit);
+          const actions = await request('/actions.json');
+          assert.equal(actions.status, 200);
+          assert.equal(actions.headers.get('X-Action-Version'), '2.1.3');
+          console.log('GET /actions.json 200 · X-Action-Version=2.1.3');
+          NODE

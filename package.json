@@ -1,12 +1,14 @@
 {
   "name": "solyield-lab",
-  "version": "1.0.0",
+  "version": "6.1.0",
   "description": "Solana Concentrated LP Position Planner, Impermanent Loss Backtester & Cross-DEX Pool Comparator powered by CoinGecko API + Live Solana Mainnet RPC Binary Pool Decoding.",
   "type": "module",
   "scripts": {
     "test": "node --test test/solyield.test.mjs",
+    "test:live": "node --test test/live-replay.test.mjs",
+    "test:all": "node --test test/solyield.test.mjs && node --test test/live-replay.test.mjs",
     "dev": "npx wrangler dev",
-    "deploy": "npx wrangler deploy"
+    "deploy": "status=$(git status --porcelain --untracked-files=normal) && (test -z \"$status\" || { echo 'Deploy blocked: git working tree is dirty.' >&2; exit 1; }) && commit=$(git rev-parse --short=7 HEAD) && npx wrangler deploy --var BUILD_COMMIT:\"$commit\""
   },
   "keywords": [
     "solana",

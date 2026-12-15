@@ -3,20 +3,30 @@
  */
 
 import {
+  ReplayBlockedError,
   comparePairPools,
+  compareTwoPoolsHeadToHead,
+  buildReproducibleAuditBundle,
   simulatePoolPosition,
   runWalletLpCheck,
+  calibratePoolFees,
   buildLpPlanMemoText,
   fetchSolanaBenchmarks,
   buildVerifiedMainnetLpPlanTx,
 } from "./engine.mjs";
 import { getApiTier } from "./coingecko.mjs";
+import { computeClmmSensitivityMatrix, MIN_IL_MATRIX_DEPOSIT_USD } from "./math.mjs";
 import { isValidSolanaAddress } from "./solana.mjs";
-import { renderHomeHtml } from "./ui.mjs";
+import { OWNERSHIP_DISCLOSURE, renderHomeHtml } from "./ui.mjs";
+
+export const SERVICE_VERSION = "6.1.0";
 
 const SOLANA_MAINNET_CHAIN = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp";
 const DEFAULT_SOL_USDC_ORCA = "Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE";
 const DEMO_FEE_PAYER = "vines1vzrYbzLMRdu58ou5XTby4qAqVRLmqo36NKPTg";
+const MAX_DEPOSIT_USD = 1e12;
+const MAX_BASE_APR_PCT = 100_000;
+const RANGE_PCT_ERROR = "rangePct must be between 0.1 and 95.";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -39,6 +49,52 @@ function jsonRes(data, status = 200, extraHeaders = CORS_HEADERS) {
       ...extraHeaders,
     },
   });
+}
+
+function isValidRangePct(rangePct) {
+  return Number.isFinite(rangePct) && rangePct >= 0.1 && rangePct <= 95;
+}
+
+function readRangeMode(params) {
+  if (params.getAll("timeframe").some((value) => !["hour", "day"].includes(value))) {
+    return { error: 'timeframe must be "hour" or "day".' };
+  }
+  if (params.getAll("fullRange").some((value) => !["0", "1", "true", "false"].includes(value))) {
+    return { error: 'fullRange must be "0", "1", "true", or "false".' };
+  }
+  return { timeframe: params.get("timeframe") ?? "hour", fullRange: ["1", "true"].includes(params.get("fullRange")) };
+}
+
+function readReplayQuery(params, defaultRangePct = 10) {
+  const depositUsd = Number(params.get("deposit") ?? 10000);
+  const rangePct = Number(params.get("rangePct") ?? defaultRangePct);
+  const feeOverridePct = params.has("feePct") ? Number(params.get("feePct")) : null;
+  const mode = readRangeMode(params);
+  if (mode.error) return mode;
+  if (!isValidRangePct(rangePct)) return { error: RANGE_PCT_ERROR };
+  for (const [name, value, max] of [
+    ["deposit", depositUsd, MAX_DEPOSIT_USD], ["feePct", feeOverridePct, 100],
+  ]) {
+    if (value !== null && (!Number.isFinite(value) || value <= 0 || value > max)) {
+      return { error: `${name} must be a finite number greater than 0 and at most ${max}.` };
+    }
+  }
+  return {
+    depositUsd,
+    rangePct,
+    feeOverridePct,
+    ...mode,
+  };
+}
+
+async function withAuditBundle(result) {
+  try {
+    return { ...result, auditBundle: await buildReproducibleAuditBundle(result) };
+  } catch (err) {
+    if (!(err instanceof ReplayBlockedError) ||
+        !["AUDIT_ORCA_PROOF_REQUIRED", "AUDIT_FEE_OVERRIDE_UNSUPPORTED"].includes(err.code)) throw err;
+    return { ...result, auditBundle: null, auditError: { code: err.code, message: err.message, details: err.details } };
+  }
 }
 
 export default {
@@ -65,19 +121,29 @@ export default {
         return jsonRes({
           ok: true,
           service: "solyield-lab",
-          version: "6.0.0",
+          version: SERVICE_VERSION,
+          buildCommit: env.BUILD_COMMIT || "local",
+          failClosed: true,
+          ownershipDisclosure: OWNERSHIP_DISCLOSURE,
           apiTier: getApiTier(env),
           attribution: "Powered by CoinGecko API (https://www.coingecko.com/en/api)",
           solanaNetwork: "solana-mainnet-beta",
-          features: ["cross-dex-binary-decoder", "168h-ohlcv-4range-sweeper", "visual-clmm-il-matrix", "phantom-wallet-connect", "solana-blinks-v2.1.3"],
+          features: [
+            "cross-dex-binary-decoder", "dex-aware-ohlcv-range-sweeper", "visual-clmm-il-matrix",
+            "phantom-wallet-connect", "solana-blinks-v2.1.3", "frozen-ohlcv-sha256",
+            "finalized-orca-fee-calibration", "breakeven-fee-vs-il", "two-pool-head-to-head", "reproducible-audit-export",
+          ],
           timestamp: new Date().toISOString(),
         });
       }
 
       if (path === "/api/range-sweep") {
         const pool = url.searchParams.get("pool") || DEFAULT_SOL_USDC_ORCA;
-        const depositUsd = Number(url.searchParams.get("deposit") || 10000);
-        const sim = await simulatePoolPosition({ poolAddress: pool, depositUsd, rangePct: 15, timeframe: "hour", env });
+        const settings = readReplayQuery(url.searchParams, 15);
+        if (settings.error) return jsonRes(settings, 400);
+        const sim = await simulatePoolPosition({
+          ...settings, poolAddress: pool, timeframe: "hour", includeCalibration: false, env,
+        });
         return jsonRes({
           pool: { address: sim.pool.address, name: sim.pool.name, dex: sim.pool.onchain.programLabel, feeUsedPct: sim.pool.feeUsedPct },
           apiTier: sim.apiTier,
@@ -88,29 +154,18 @@ export default {
       }
 
       if (path === "/api/il-matrix") {
-        const depositUsd = Math.max(100, Number(url.searchParams.get("deposit") || 10000));
-        const baseAprPct = Math.max(1, Number(url.searchParams.get("baseAprPct") || 28));
-        const tiers = [3, 5, 10, 25, 100];
-        const matrix = tiers.map((rangePct) => {
-          const isFull = rangePct >= 100;
-          const r = rangePct / 100;
-          const capEfficiency = isFull ? 1 : Number((1 / (1 - Math.sqrt(1 / (1 + r)))).toFixed(2));
-          const boostedAprPct = Number((baseAprPct * capEfficiency).toFixed(1));
-          const shockDown20IlPct = isFull
-            ? -0.57
-            : Number(Math.max(-18, -0.57 * Math.min(capEfficiency, 14) * (20 / Math.max(rangePct, 5))).toFixed(2));
-          const dailyFeeUsd = Number(((depositUsd * (boostedAprPct / 100)) / 365).toFixed(2));
-          return {
-            label: isFull ? "Full Range (v2)" : `±${rangePct}% Range`,
-            rangePct,
-            capitalEfficiencyX: capEfficiency,
-            estInRangeAprPct: boostedAprPct,
-            estDailyFeeUsd: dailyFeeUsd,
-            down20PctShockIlPct: shockDown20IlPct,
-            rebalanceRisk: isFull ? "NONE" : rangePct <= 5 ? "HIGH" : rangePct <= 10 ? "MEDIUM" : "LOW",
-          };
+        const depositUsd = Number(url.searchParams.get("deposit") ?? 10000);
+        const baseAprPct = Number(url.searchParams.get("baseAprPct"));
+        if (!Number.isFinite(depositUsd) || depositUsd < MIN_IL_MATRIX_DEPOSIT_USD || depositUsd > MAX_DEPOSIT_USD ||
+            !Number.isFinite(baseAprPct) || baseAprPct <= 0 || baseAprPct > MAX_BASE_APR_PCT) {
+          return jsonRes({ error: `deposit must be between ${MIN_IL_MATRIX_DEPOSIT_USD} and ${MAX_DEPOSIT_USD}. baseAprPct must be positive and at most ${MAX_BASE_APR_PCT}.` }, 400);
+        }
+        const matrix = computeClmmSensitivityMatrix({ depositUsd, baseAprPct });
+        return jsonRes({
+          depositUsd, baseAprPct, attribution: "Powered by CoinGecko API",
+          ownershipDisclosure: "SolYield Lab computes this analytical sensitivity matrix. Its values are not CoinGecko API fields.",
+          matrix,
         });
-        return jsonRes({ depositUsd, baseAprPct, attribution: "Powered by CoinGecko API", matrix });
       }
 
       if (path === "/api/benchmarks") {
@@ -118,54 +173,139 @@ export default {
         return jsonRes(data);
       }
 
+      const params = url.searchParams;
+      const rawMint = (params.get("mint") ?? "").trim();
+      if (["/api/compare", "/api/head-to-head", "/api/audit-export"].includes(path) &&
+          params.has("mint") && !isValidSolanaAddress(rawMint)) {
+        return jsonRes({ error: "Please enter a valid Base58 Solana mint address." }, 400);
+      }
+
       if (path === "/api/compare") {
-        const pair = url.searchParams.get("pair") || "SOL USDC";
-        const mint = url.searchParams.get("mint") || "";
-        const limit = Number(url.searchParams.get("limit") || 8);
-        const data = await comparePairPools({ pair, mint, limit, env });
+        const pair = params.get("pair") || "SOL USDC";
+        const mint = rawMint;
+        const rawLimit = params.get("limit");
+        const limit = rawLimit === null || rawLimit === "" ? 8 : Number(rawLimit);
+        if (!Number.isInteger(limit) || limit < 1 || limit > 20) {
+          return jsonRes({ error: "limit must be an integer between 1 and 20." }, 400);
+        }
+        const rangePct = Number(url.searchParams.get("rangePct") ?? 10);
+        const { fullRange, error } = readRangeMode(params);
+        if (error) return jsonRes({ error }, 400);
+        if (!isValidRangePct(rangePct)) return jsonRes({ error: RANGE_PCT_ERROR }, 400);
+        const data = await comparePairPools({ pair, mint, limit, rangePct, fullRange, env });
         return jsonRes(data);
       }
 
       if (path === "/api/simulate") {
         const pool = url.searchParams.get("pool") || DEFAULT_SOL_USDC_ORCA;
-        const depositUsd = Number(url.searchParams.get("deposit") || 10000);
-        const rangePct = Number(url.searchParams.get("rangePct") || 10);
-        const fullRange = url.searchParams.get("fullRange") === "1" || url.searchParams.get("fullRange") === "true";
-        const timeframe = url.searchParams.get("timeframe") === "day" ? "day" : "hour";
-        const feeOverrideRaw = url.searchParams.get("feePct");
-        const feeOverridePct = feeOverrideRaw ? Number(feeOverrideRaw) : null;
+        const settings = readReplayQuery(url.searchParams);
+        if (settings.error) return jsonRes(settings, 400);
 
-        const data = await simulatePoolPosition({
+        const sim = await simulatePoolPosition({
+          ...settings,
           poolAddress: pool,
-          depositUsd,
-          rangePct,
-          fullRange,
-          timeframe,
-          feeOverridePct,
+          includeCalibration: url.searchParams.get("calibrate") !== "0",
           env,
         });
-        return jsonRes(data);
+        return jsonRes(await withAuditBundle(sim));
+      }
+
+      if (path === "/api/calibrate" && request.method === "GET") {
+        const pool = (url.searchParams.get("pool") ?? "").trim();
+        if (!isValidSolanaAddress(pool)) {
+          return jsonRes({ error: "Please enter a valid Base58 Solana pool address." }, 400);
+        }
+        const result = await calibratePoolFees({ poolAddress: pool, env });
+        const metadata = { attribution: "Data provided by CoinGecko", ownershipDisclosure: OWNERSHIP_DISCLOSURE };
+        if (result.verified) return jsonRes({ ...result, ...metadata });
+        const rpcUnavailable = ["RPC_UNAVAILABLE", "TX_LOOKUP_INCOMPLETE"].includes(result.status);
+        return jsonRes({
+          ...result, ...metadata, error: result.reason, code: result.status, blocked: true, path,
+        }, rpcUnavailable ? 503 : 422);
+      }
+
+      if ((path === "/api/head-to-head" || path === "/api/audit-export") && request.method === "GET") {
+        const isExport = path === "/api/audit-export";
+        if (!isExport && params.has("mode")) {
+          return jsonRes({ error: "/api/head-to-head does not accept mode." }, 400);
+        }
+        const settings = readReplayQuery(params);
+        if (settings.error) return jsonRes(settings, 400);
+        const mode = params.get("mode");
+        const poolAddress = (params.get("pool") ?? "").trim();
+        const hasPool = params.has("pool") && poolAddress !== "";
+        const hasPoolA = params.has("poolA");
+        const hasPoolB = params.has("poolB");
+        const pair = (params.get("pair") ?? "").trim();
+        const mint = rawMint;
+        const hasPair = params.has("pair") && pair !== "";
+        const hasMint = params.has("mint") && mint !== "";
+        if (hasPair && hasMint) {
+          return jsonRes({ error: "Provide either pair or mint, not both." }, 400);
+        }
+        if ((hasPoolA || hasPoolB) && (hasPair || hasMint)) {
+          return jsonRes({ error: "Do not combine poolA/poolB with pair or mint." }, 400);
+        }
+        const poolAAddress = (params.get("poolA") ?? "").trim();
+        const poolBAddress = (params.get("poolB") ?? "").trim();
+        if (hasPoolA !== hasPoolB || (hasPoolA && (!poolAAddress || !poolBAddress))) {
+          return jsonRes({ error: "Provide both poolA and poolB, or omit both." }, 400);
+        }
+        if (isExport && mode === "simulate" && (hasPoolA || hasPoolB)) {
+          return jsonRes({ error: "mode=simulate cannot be combined with poolA/poolB." }, 400);
+        }
+        const headToHead = !isExport || mode === "head-to-head" || (hasPoolA && hasPoolB);
+        if (!headToHead && (mode === null || mode === "simulate") && (hasPair || hasMint)) {
+          return jsonRes({ error: "mode=simulate does not accept pair or mint; use pool." }, 400);
+        }
+        if (headToHead && hasPool) {
+          return jsonRes({ error: "head-to-head mode does not accept pool; use pair or poolA+poolB." }, 400);
+        }
+        if (isExport && settings.feeOverridePct !== null) {
+          throw new ReplayBlockedError("AUDIT_FEE_OVERRIDE_UNSUPPORTED",
+            "Audit export requires the verified on-chain fee tier. Omit feePct.", 422);
+        }
+        if (isExport && mode !== null && !["simulate", "head-to-head"].includes(mode)) {
+          return jsonRes({ error: "mode must be simulate or head-to-head." }, 400);
+        }
+        if (headToHead && settings.feeOverridePct !== null) {
+          return jsonRes({ error: "Head-to-head comparison uses on-chain fee tiers. Omit feePct." }, 400);
+        }
+        const result = headToHead
+          ? await compareTwoPoolsHeadToHead({
+            ...settings, pair: pair || "SOL USDC", mint,
+            poolAAddress, poolBAddress, env,
+          })
+          : await simulatePoolPosition({
+            ...settings, poolAddress: poolAddress || DEFAULT_SOL_USDC_ORCA, includeCalibration: true, env,
+          });
+        if (!isExport) return jsonRes(await withAuditBundle(result));
+        const auditBundle = await buildReproducibleAuditBundle(result);
+        if (params.get("download") === "1") {
+          const filename = `solyield-audit-${headToHead ? "head-to-head" : "simulate"}.json`;
+          return jsonRes(auditBundle, 200, { ...CORS_HEADERS, "Content-Disposition": `attachment; filename="${filename}"` });
+        }
+        return jsonRes(auditBundle);
       }
 
       if (path === "/api/wallet-check") {
         const wallet = (url.searchParams.get("wallet") || "").trim();
         const pool = (url.searchParams.get("pool") || DEFAULT_SOL_USDC_ORCA).trim();
-        const depositUsd = Number(url.searchParams.get("deposit") || 10000);
-        const rangePct = Number(url.searchParams.get("rangePct") || 10);
-        const fullRange = url.searchParams.get("fullRange") === "1";
+        const settings = readReplayQuery(url.searchParams);
+        if (settings.error) return jsonRes(settings, 400);
+        const { depositUsd, rangePct, fullRange } = settings;
 
         if (!isValidSolanaAddress(wallet)) {
           return jsonRes({ error: "Please enter a valid Base58 Solana wallet public key." }, 400);
         }
-        const data = await runWalletLpCheck({
+        return jsonRes(await runWalletLpCheck({
           wallet,
           poolAddress: pool,
           depositUsd,
           rangePct,
           fullRange,
           env,
-        });
-        return jsonRes(data);
+        }));
       }
 
       // Spec-compliant Solana Actions / Blinks discovery
@@ -185,9 +325,9 @@ export default {
       // Solana Actions / Blinks GET metadata
       if (path === "/api/actions/lp-plan" && request.method === "GET") {
         const pool = url.searchParams.get("pool") || DEFAULT_SOL_USDC_ORCA;
-        const depositUsd = Number(url.searchParams.get("deposit") || 10000);
-        const rangePct = Number(url.searchParams.get("rangePct") || 10);
-        const fullRange = url.searchParams.get("fullRange") === "1";
+        const settings = readReplayQuery(url.searchParams);
+        if (settings.error) return jsonRes(settings, 400, ACTIONS_HEADERS);
+        const { depositUsd, rangePct, fullRange } = settings;
 
         const sim = await simulatePoolPosition({
           poolAddress: pool,
@@ -195,10 +335,11 @@ export default {
           rangePct,
           fullRange,
           timeframe: "hour",
+          includeCalibration: false,
           env,
         });
         const m = sim.replay.metrics;
-        const rangeLabel = sim.pool.effectiveFullRange ? "Full Range" : `±${rangePct}%`;
+        const rangeLabel = sim.pool.effectiveFullRange ? "Full Range" : `±${sim.replay.backtestRange.rangePct}%`;
 
         return jsonRes(
           {
@@ -210,6 +351,7 @@ export default {
             links: {
               actions: [
                 {
+                  type: "transaction",
                   label: `Sign On-Chain LP Plan Memo (${rangeLabel})`,
                   href: `${url.origin}/api/actions/lp-plan?pool=${encodeURIComponent(pool)}&deposit=${depositUsd}&rangePct=${rangePct}&fullRange=${sim.pool.effectiveFullRange ? 1 : 0}`,
                 },
@@ -223,16 +365,17 @@ export default {
 
       // Solana Actions / Blinks POST transaction builder
       if (path === "/api/actions/lp-plan" && request.method === "POST") {
-        const body = await request.json().catch(() => ({}));
+        const rawBody = await request.json().catch(() => null);
+        const body = rawBody && typeof rawBody === "object" && !Array.isArray(rawBody) ? rawBody : {};
         const account = String(body.account || "").trim();
         if (!isValidSolanaAddress(account)) {
           return jsonRes({ error: "Missing or invalid Solana 'account' public key in request body." }, 400, ACTIONS_HEADERS);
         }
 
         const pool = url.searchParams.get("pool") || DEFAULT_SOL_USDC_ORCA;
-        const depositUsd = Number(url.searchParams.get("deposit") || 10000);
-        const rangePct = Number(url.searchParams.get("rangePct") || 10);
-        const fullRange = url.searchParams.get("fullRange") === "1";
+        const settings = readReplayQuery(url.searchParams);
+        if (settings.error) return jsonRes(settings, 400, ACTIONS_HEADERS);
+        const { depositUsd, rangePct, fullRange } = settings;
 
         const sim = await simulatePoolPosition({
           poolAddress: pool,
@@ -240,10 +383,11 @@ export default {
           rangePct,
           fullRange,
           timeframe: "hour",
+          includeCalibration: false,
           env,
         });
         const m = sim.replay.metrics;
-        const rangeLabel = sim.pool.effectiveFullRange ? "FULL" : `+-${rangePct}%`;
+        const rangeLabel = sim.pool.effectiveFullRange ? "FULL" : `+-${sim.replay.backtestRange.rangePct}%`;
         const memoText = buildLpPlanMemoText({
           poolName: sim.pool.name,
           poolAddress: sim.pool.address,
@@ -266,7 +410,7 @@ export default {
           {
             type: "transaction",
             transaction: built.transactionBase64,
-            message: `Zero-transfer SPL Memo v2 LP risk plan attested on Solana Mainnet (${memoText})`,
+            message: "Unsigned SPL Memo v2 LP plan transaction prepared. Sign and submit in your wallet to confirm on Solana Mainnet.",
           },
           200,
           ACTIONS_HEADERS
@@ -274,14 +418,19 @@ export default {
       }
 
       // Zero-gas Mainnet `simulateTransaction` verification endpoint for UI & judges
-      if (path === "/api/actions/simulate") {
+      if (path === "/api/actions/verify-tx" || path === "/api/actions/simulate") {
         const pool = url.searchParams.get("pool") || DEFAULT_SOL_USDC_ORCA;
-        const depositUsd = Number(url.searchParams.get("deposit") || 10000);
-        const rangePct = Number(url.searchParams.get("rangePct") || 10);
-        const fullRange = url.searchParams.get("fullRange") === "1";
-        const account = isValidSolanaAddress(url.searchParams.get("account") || "")
-          ? url.searchParams.get("account")
-          : DEMO_FEE_PAYER;
+        const settings = readReplayQuery(url.searchParams);
+        if (settings.error) return jsonRes(settings, 400, ACTIONS_HEADERS);
+        const { depositUsd, rangePct, fullRange } = settings;
+        let account = DEMO_FEE_PAYER;
+        if (url.searchParams.has("account")) {
+          const rawAccount = (url.searchParams.get("account") || "").trim();
+          if (!isValidSolanaAddress(rawAccount)) {
+            return jsonRes({ error: "Invalid Solana 'account' public key." }, 400, ACTIONS_HEADERS);
+          }
+          account = rawAccount;
+        }
 
         const sim = await simulatePoolPosition({
           poolAddress: pool,
@@ -289,10 +438,11 @@ export default {
           rangePct,
           fullRange,
           timeframe: "hour",
+          includeCalibration: false,
           env,
         });
         const m = sim.replay.metrics;
-        const rangeLabel = sim.pool.effectiveFullRange ? "FULL" : `+-${rangePct}%`;
+        const rangeLabel = sim.pool.effectiveFullRange ? "FULL" : `+-${sim.replay.backtestRange.rangePct}%`;
         const memoText = buildLpPlanMemoText({
           poolName: sim.pool.name,
           poolAddress: sim.pool.address,
@@ -311,13 +461,14 @@ export default {
           env,
         });
 
+        const ok = verified.simulation?.ok === true;
         return jsonRes({
-          ok: verified.simulation?.err === null,
+          ok,
           blinkUrl: `solana-action:${url.origin}/api/actions/lp-plan?pool=${encodeURIComponent(pool)}&deposit=${depositUsd}&rangePct=${rangePct}&fullRange=${sim.pool.effectiveFullRange ? 1 : 0}`,
           poolName: sim.pool.name,
           dexProgram: sim.pool.onchain.programLabel,
           ...verified,
-        });
+        }, ok ? 200 : 502, ACTIONS_HEADERS);
       }
 
       if (path === "/icon.svg") {
@@ -330,6 +481,16 @@ export default {
 
       return jsonRes({ error: "Not found", path }, 404);
     } catch (err) {
+      const headers = path.startsWith("/api/actions/") ? ACTIONS_HEADERS : CORS_HEADERS;
+      if (err instanceof ReplayBlockedError) {
+        return jsonRes({ error: err.message, code: err.code, blocked: true, details: err.details, path }, err.status || 422, headers);
+      }
+      if (err?.status === 429 || err?.code === "COINGECKO_RATE_LIMITED") {
+        return jsonRes({ error: err.message, code: err.code || "COINGECKO_RATE_LIMITED", blocked: true, path }, 429, headers);
+      }
+      if (err?.code === "COINGECKO_UNAVAILABLE" || err?.code === "SOLANA_RPC_UNAVAILABLE") {
+        return jsonRes({ error: err.message, code: err.code, blocked: true, path }, 503, headers);
+      }
       return jsonRes(
         {
           error: err?.message || "Internal server error",

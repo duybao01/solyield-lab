@@ -13,6 +13,7 @@ const env = {
   COINGECKO_API_KEY: process.env.COINGECKO_API_KEY || "",
   COINGECKO_DEMO_API_KEY: process.env.COINGECKO_DEMO_API_KEY || "",
   SOLANA_MAINNET_RPC: process.env.SOLANA_MAINNET_RPC || "https://solana-rpc.publicnode.com",
+  HELIUS_MAINNET_RPC: process.env.HELIUS_MAINNET_RPC || "",
 };
 
 function parseFlags(args) {
@@ -36,15 +37,24 @@ async function main() {
   if (cmd === "compare") {
     const pair = positional[0] || "SOL USDC";
     const mint = flags.mint || "";
-    const out = await comparePairPools({ pair, mint, limit: Number(flags.limit || 6), env });
+    const rangePct = Number(flags.range ?? 10);
+    const fullRange = flags.full === "true" || flags.full === "1";
+    const out = await comparePairPools({ pair, mint, limit: Number(flags.limit || 6), rangePct, fullRange, env });
+    const unavailablePools = (out.excludedPools || []).filter((p) => p.feeSource === "rpc-unavailable");
+    const rpcFailed = out.solanaSlot === null || unavailablePools.length > 0;
+    if (rpcFailed) {
+      console.error("Pool comparison blocked: Solana Mainnet RPC could not verify pool accounts.");
+      for (const pool of unavailablePools) console.error(`${pool.address}: ${pool.excludedReason}`);
+      return process.exit(1);
+    }
     console.log(`\n=== SolYield Lab Cross-DEX Comparison: ${out.query} (Solana Slot #${out.solanaSlot}) ===`);
     console.log(`Source: ${out.coingeckoSource} | ${out.attribution}\n`);
     for (const p of out.pools) {
-      const tag = p.onchain.feeSource === "solana-rpc-onchain" ? "RPC-DECODED" : "DEX-DEFAULT";
       console.log(
-        `${p.name.padEnd(13)} | ${p.onchain.programLabel.padEnd(32)} | TVL $${Math.round(p.reserveUsd).toLocaleString().padStart(11)} | 24h Vol $${Math.round(p.volume24hUsd).toLocaleString().padStart(11)} | Fee ${String(p.onchain.feeRatePct + "%").padStart(6)} (LP ${p.onchain.lpKeepPct}% · ${tag}) | 1x APR ${p.baseNetFeeAprPct.toFixed(1)}% | ${p.address}`
+        `${p.name.padEnd(13)} | ${p.onchain.programLabel.padEnd(32)} | TVL $${Math.round(p.reserveUsd).toLocaleString().padStart(11)} | 24h Vol $${Math.round(p.volume24hUsd).toLocaleString().padStart(11)} | Fee ${String(p.onchain.feeRatePct + "%").padStart(6)} (LP ${p.onchain.lpKeepPct}% · RPC-DECODED) | 1x APR ${p.baseNetFeeAprPct.toFixed(1)}% | ${p.address}`
       );
     }
+    console.log(`Excluded pools: ${out.excludedPools.length}`);
     return;
   }
 
@@ -61,7 +71,7 @@ async function main() {
     console.log(`Pool: ${sim.pool.address} | Slot #${sim.solanaSlot} | ${sim.attribution}`);
     console.log(`Fee Tier: ${a.feeRatePct}% (${sim.pool.onchain.feeSource}) | Protocol Cut: ${a.protocolCutPct}% | Net LP Fee: ${a.netLpFeePct}%`);
     console.log(`Window: ${sim.replay.candleCount} ${timeframe} candles (${sim.replay.spanDays}d) | Time In-Range: ${m.timeInRangePct}%`);
-    console.log(`Estimated Net Fees: $${m.estimatedFeesUsd} (${m.annualizedFeeAprPct}% APR; 1x floor $${m.conservativeFeesUsd})`);
+    console.log(`Estimated Net Fees: $${m.estimatedFeesUsd} (${m.annualizedFeeAprPct}% APR; 1x TVL pro-rata $${m.conservativeFeesUsd})`);
     console.log(`Impermanent Loss:   $${m.impermanentLossUsd} (${m.impermanentLossPct}% vs HODL)`);
     console.log(`Net LP vs HODL:     ${m.netVsHodlUsd >= 0 ? "+" : ""}$${m.netVsHodlUsd} (${m.netVsHodlPct >= 0 ? "+" : ""}${m.netVsHodlPct}%) | Risk Grade: ${m.riskGrade} (${m.riskScore}/100)`);
     console.log(`Orderflow LVR:      ${sim.tradeFlow.lvrToxicity} (${sim.tradeFlow.tradeCount} fills, buy share ${sim.tradeFlow.buySharePct}%, whale share ${sim.tradeFlow.whaleVolumeSharePct}%)\n`);
@@ -79,7 +89,7 @@ async function main() {
       poolAddress: sim.pool.address,
       dexLabel: sim.pool.onchain.programLabel.replace(/\s+/g, "_"),
       depositUsd,
-      rangeLabel: `+-${rangePct}%`,
+      rangeLabel: sim.pool.effectiveFullRange ? "FULL" : `+-${sim.replay.backtestRange.rangePct}%`,
       netVsHodlUsd: m.netVsHodlUsd,
       feeAprPct: m.annualizedFeeAprPct,
       riskGrade: m.riskGrade,
@@ -90,7 +100,10 @@ async function main() {
       simulate: true,
       env,
     });
-    console.log(JSON.stringify({ ok: tx.simulation?.err === null, memoText, unitsConsumed: tx.simulation?.unitsConsumed, logs: tx.simulation?.logs }, null, 2));
+    const ok = tx.simulation?.ok === true && tx.simulation?.err === null;
+    process.stdout.write(JSON.stringify({ memoText, ...tx.simulation, ok }, null, 2) + "\n", () => {
+      if (!ok) process.exit(1);
+    });
     return;
   }
 
@@ -98,7 +111,7 @@ async function main() {
   process.exit(1);
 }
 
-main().catch((err) => {
+await main().catch((err) => {
   console.error("Error:", err.message);
   process.exit(1);
 });

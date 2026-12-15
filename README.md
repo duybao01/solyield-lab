@@ -1,6 +1,6 @@
-# SolYield Lab v6.0 APEX
+# SolYield Lab v6.1
 
-> **Bloomberg-Grade Solana Concentrated LP Trading Desk, Live 168h CoinGecko Pro OHLCV 4-Range Fee-vs-IL Sweeper (`±5% / ±15% / ±30% / Full`) & Cross-DEX On-Chain Fee Comparator**
+> Solana LP backtesting with CoinGecko historical candles, live binary pool fees, and reproducible one- or two-pool audits.
 > Built for **Long Tail: A CoinGecko API Hackathon on Solana (Track: Trading & Financial Markets)**.
 
 [![SolYield Lab CI](https://github.com/duybao01/solyield-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/duybao01/solyield-lab/actions/workflows/ci.yml)
@@ -8,29 +8,22 @@
 [![Try Solana Blink](https://img.shields.io/badge/Solana_Blink-dial.to_Preview-9945FF)](https://dial.to/?action=solana-action:https%3A%2F%2Fsolyield-lab.tranduybaocloud2026.workers.dev%2Fapi%2Factions%2Flp-plan)
 [![Demo Video](https://img.shields.io/badge/Video_Demo-YouTube_1080p_%282:41%29-FF0000?logo=youtube)](https://youtu.be/kFtF47LBeow)
 [![Solana Mainnet RPC](https://img.shields.io/badge/Solana_Mainnet-On--Chain_DEX_Fee_Decoder-14F195)](https://solyield-lab.tranduybaocloud2026.workers.dev/api/compare?pair=SOL%20USDC)
-[![Solana Blinks](https://img.shields.io/badge/Solana_Blinks-v2.1.3_Mainnet_Verified-06b6d4)](https://solyield-lab.tranduybaocloud2026.workers.dev/actions.json)
+[![Solana Blinks](https://img.shields.io/badge/Solana_Blinks-v2.1.3_Actions_Manifest-06b6d4)](https://solyield-lab.tranduybaocloud2026.workers.dev/actions.json)
 [![Data by CoinGecko](https://img.shields.io/badge/Data_Provided_By-CoinGecko-8DC63F)](https://www.coingecko.com)
 
 ![SolYield Lab v6.0 APEX — Bloomberg Amber-Obsidian CLMM Trading Desk & 168h OHLCV Sweeper](screenshots/solyield-v6-dashboard.png)
 
-**Live Terminal:** https://solyield-lab.tranduybaocloud2026.workers.dev · **Live 168h 4-Range Sweeper API:** `/api/range-sweep` · **Demo Video (1080p):** https://youtu.be/kFtF47LBeow
+The Worker reports its deployed version and build commit at [`/health`](https://solyield-lab.tranduybaocloud2026.workers.dev/health). The screenshots below show v6.0.
+The script in [`demo/`](demo/) assembles the existing video from screenshots and title cards. A v6.1 demo requires a fresh browser capture of the live application.
 
 ---
 
-## Why SolYield Lab?
+## What SolYield Lab Computes
 
-Most Solana LP calculators advertise misleading "200% APR" headlines while ignoring **four real-world trading traps** that wipe out liquidity providers:
-1. **Hidden Protocol & Fund Fee Cuts (`10%–16%`)** — Orca Whirlpool (`13%`), Raydium CLMM (`12% protocol + 4% fund = 16%`), and Meteora DLMM (`10%`) skim a protocol cut from swap fees before LPs earn a cent.
-2. **Real Out-of-Range Downtime** — Tight `±5%` CLMM ranges earn **`$0`** the moment spot moves outside `[P_min, P_max]`, turning LPs into 100% inventory bags with full concentrated Impermanent Loss (IL).
-3. **Adverse Selection / LVR Orderflow Toxicity** — One-sided whale swaps drain LPs even when headline volume looks high.
-4. **Virtual / Inflated TVL Illusions** — Newly spun-up scam pools report billions in synthetic TVL with `< 150` daily traders.
-
-**SolYield Lab** solves all four with **verifiable math, real CoinGecko historical OHLCV candles, live Solana Mainnet binary DEX fee decoding, and zero-custody Solana Blinks**:
-- **Cross-DEX Pool Comparator:** Compare **Orca Whirlpool**, **Raydium CLMM**, **Meteora DLMM**, and **Raydium AMM v4** side-by-side for `SOL/USDC`, `JUP/SOL`, `JUP/USDC`, `RAY/USDC`, `JTO/SOL`, `BONK/SOL`, `WIF/USDC`, or **any custom Solana SPL mint**.
-- **Real-OHLCV Concentrated LP Backtester:** Replays **168 hourly (7D)** or **30 daily (30D)** real CoinGecko candles chronologically, computing exact `% Time In-Range`, real fee income (with transparent `min(4x, sqrt(capEff))` concentration cap AND conservative `1.0x` TVL floor), exact CLMM Impermanent Loss vs HODL, realized volatility (`σ`), max drawdown, breakeven recovery days, and deterministic Risk Grade (`LOW / MODERATE / HIGH / EXTREME`).
-- **Interactive Pure-SVG Quant Charts:** Real OHLCV Price Replay with shaded `[P_min, P_max]` active band + red out-of-range `$0`-fee markers, alongside a 31-point Concentrated IL vs Net Fee Payoff Curve (`-50%` to `+100%` price shocks).
-- **Orderflow Toxicity (LVR) Monitor:** Inspects live CoinGecko `/trades` fills for buy/sell imbalance, whale swap share (`>= $10k`), and median/P90 fill sizes.
-- **One-Click JSON & CSV Risk Report Export** + **Zero-Dependency CLI (`bin/solyield-cli.mjs`)**.
+- Replay up to 168 hourly or 30 daily candles. The model estimates fees after protocol cuts and range downtime, then compares terminal LP value with holding the initial token split.
+- The breakeven panel shows absolute realized IL, replay fees, fee coverage, the required annualized fee APR and daily volume, and the price-shock bounds at which fees cover IL.
+- Head-to-head uses matching closed candle timestamps, token orientation, deposit, requested range, and timeframe for two verified pools. Each replay retains its own prices, volume, pool TVL, on-chain fees, and native range constraints.
+- The audit download preserves the displayed snapshots and inputs, breakeven outputs, any finalized Orca proof, and CLI commands for re-running the replay and checking the RPC evidence.
 
 ---
 
@@ -51,15 +44,21 @@ Most Solana LP calculators advertise misleading "200% APR" headlines while ignor
 
 *Market and on-chain DEX data provided by [CoinGecko](https://www.coingecko.com).*
 
-`src/coingecko.mjs` runs live on **CoinGecko Analyst/Pro API (`x-cg-pro-api-key`, 500 RPM)** with Demo API and zero-key local fallback + edge TTL caching:
+`src/coingecko.mjs` uses CoinGecko Analyst/Pro when configured, with CoinGecko Demo and public GeckoTerminal as live data sources. The cache stores resolved responses with a TTL. On HTTP `429`, each provider honors `Retry-After`; retry waits are capped at four seconds and longer backoffs block that provider until its cooldown expires. If real inputs remain unavailable, the replay returns a structured blocked error.
 
 | CoinGecko Endpoint | Used For |
 |---|---|
 | `GET /api/v3/simple/price` | Live Solana ecosystem spot benchmark strip (`SOL`, `USDC`, `JUP`, `RAY`, `JTO`, `BONK`, `WIF`, `PYTH`) |
 | `GET /onchain/search/pools?query={pair}&network=solana&include=base_token,quote_token,dex` | Cross-DEX same-pair pool discovery (Orca, Raydium CLMM, Meteora DLMM, Raydium AMM v4, PancakeSwap v3) |
 | `GET /onchain/networks/solana/tokens/{mint}/pools?sort=h24_volume_usd_desc` | Custom SPL mint pool comparison sorted by live 24h volume |
-| `GET /onchain/networks/solana/pools/{pool}/ohlcv/{hour\|day}?aggregate=1&currency=usd` | Real historical 7D (168h) & 30D daily pool candles for zero-survivorship-bias LP replay |
+| `GET /onchain/networks/solana/pools/{pool}/ohlcv/{hour\|day}?aggregate=1` | `currency=token` for the pool price ratio and `currency=usd` for USD valuation and volume. Both requests use the same token orientation. |
 | `GET /onchain/networks/solana/pools/{pool}/trades` | Live recent swap fills for LVR / adverse selection & whale-flow risk analysis |
+
+Replay joins the two OHLCV feeds by timestamp and freezes ten values per candle as `[timestamp, ratioOpen, ratioHigh, ratioLow, ratioClose, volumeUsd, baseOpenUsd, quoteOpenUsd, baseCloseUsd, quoteCloseUsd]`. It derives both quote USD prices using the respective open and close ratios. Position entry uses the first candle's USD open prices, and LP and HODL valuation use each candle's USD close prices.
+
+The **1x TVL pro-rata** baseline uses `deposit / (TVL + deposit)` for in-range volume. Both displayed fee estimates assume uniform competing depth across total TVL. Tighter competing positions around spot can push actual CLMM or DLMM fees below the baseline. Establishing an active-liquidity floor requires historical tick-array or bin liquidity.
+
+The snapshot SHA-256 covers the UTF-8 bytes of `JSON.stringify(frozenOhlcv.candles)`. The audit also hashes its schema, settings, comparison and pool records with sorted JSON object keys. Offline verification checks those hashes and deterministic replay. RPC verification re-reads the current pool accounts and the mandatory finalized Orca transaction proofs.
 
 ---
 
@@ -68,48 +67,74 @@ Most Solana LP calculators advertise misleading "200% APR" headlines while ignor
 `src/solana.mjs` interacts directly with **Solana Mainnet RPC** using pure standard Web APIs (zero native addons; runs identically on Node 24 and Cloudflare Workers):
 
 1. **Live Binary On-Chain DEX Pool Decoding (`getMultipleAccounts`, base64):**
-   - **Orca Whirlpool (`whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc`):** Decodes live `tickSpacing`, exact `feeRate` (`1e-6`), and `protocolFeeRate` (`13%` protocol cut → `87%` LP keep).
-   - **Raydium CLMM (`CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK`):** Extracts linked `ammConfig` pubkey from PoolState bytes `[9..41]`, batches a second RPC read on `AmmConfig`, and decodes exact `tradeFeeRate`, `protocolFeeRate`, `fundFeeRate` (`12% + 4% = 16%` cut → `84%` LP keep), and `tickSpacing`.
-   - **Meteora DLMM (`LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo`):** Decodes `baseFactor`, `binStep`, exact `baseFee = baseFactor * binStep / 1e6`, and `protocolShare` (`10%` cut → `90%` LP keep).
-   - **Raydium AMM v4 (`675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8`):** Verifies constant-product program owner (`0.25%` fee, `12%` protocol cut, Full-Range mode).
-2. **Read-Only Solana Wallet LP Readiness (`getBalance` + `getTokenAccountsByOwner`):**
-   - Checks any public Solana address's live native `SOL` + SPL token balances against the exact `Base / Quote` deposit split required for your chosen `[P_min, P_max]` CLMM range (zero wallet connect or custody needed).
-3. **Spec-Compliant Solana Actions / Blinks v2.1.3 (`/actions.json`, `/api/actions/lp-plan`, `/api/actions/simulate`):**
-   - Pure-JS legacy Solana transaction serializer invoking **SPL Memo Program v2 (`MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr`)** to record an immutable `SOLYIELD_LP_V1|...` risk attestation on Solana Mainnet (zero SOL transfer), verified live via Mainnet `simulateTransaction` (`err: null`).
+   - **Orca Whirlpool (`whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc`)** decodes live `tickSpacing`, `feeRate` in millionths of the swap amount, and `protocolFeeRate` in basis points of swap fees.
+   - **Raydium CLMM (`CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK`)** reads the linked `AmmConfig` for `tradeFeeRate`, `protocolFeeRate`, `fundFeeRate`, and `tickSpacing`. LP fees deduct both the protocol and fund shares.
+   - **Meteora DLMM (`LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo`)** snaps concentrated range bounds to discrete bins using on-chain `binStep` and reports the modeled bin count. The base fee percentage is `baseFactor * binStep * 10 ** baseFeePowerFactor / 1e6`. Replay deducts `protocolShare` and models the base fee floor only.
+   - **Raydium AMM v4 (`675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8`)** decodes the swap-fee and PnL ratios. Its sweep has one native `Full Range (v2 Constant-Product)` row.
+   - Unsupported programs and proprietary AMMs such as `humidifi` appear in the excluded list with a reason and `rpcVerified: false`. Fee-unverified pools cannot enter replay or ranking.
+2. **Orca finalized fee calibration** checks fixed-fee swaps that stay within one tick-spacing interval. It verifies exact integer gross, LP and protocol fees for every matching `Traded` event and reconciles both vaults' token balances. If the bounded search finds no match, it returns `CALIBRATION_UNVERIFIED` and blocks audit export.
+3. **Read-only wallet LP readiness** derives associated token accounts (ATAs) using each mint's SPL Token or Token-2022 program. It reserves 0.02 SOL by default, including Raydium AMM v4, and 0.155 SOL for Orca Whirlpool and Raydium CLMM to cover tick-array and position rent. Meteora DLMM reserves 0.04189984 SOL per position (up to 70 bins each), 0.05214112 SOL per bin array spanned by the snapped range, and a one-time 0.01 SOL ATA and transaction fee buffer. The array count is `floor(maxBinId / 70) - floor(minBinId / 70) + 1`. If the bin IDs are unavailable, the estimate budgets one more bin array than positions.
+4. **Solana Actions / Blinks v2.1.3:** `/actions.json` discovers `/api/actions/lp-plan`, which builds an unsigned, zero-transfer SPL Memo v2 transaction carrying the LP plan. `/api/actions/simulate` asks Mainnet RPC to simulate it. Recording the memo requires wallet signing, submission and confirmation.
+5. **Analytical IL matrix** computes shock IL separately from historical replay and caps the modeled concentration fee boost at 4×. `/api/il-matrix` requires `0 < baseAprPct <= 100000` and `0 < deposit <= 1e12`. Deposit defaults to 10,000. Replay endpoints use the same deposit bounds. The optional `feePct` override on `/api/simulate` and `/api/range-sweep` requires `0 < feePct <= 100`. Head-to-head and audit exports require on-chain fees.
 
 ---
 
-## Quick Start (Run Locally in 30 Seconds)
+## Quick Start
 
-**Requirements:** Node.js `>= 20` (tested on Node `24.x`). Zero `npm install` required for core math, CLI, or tests!
+Use Node.js 24. The core, CLI and tests use Node's built-in modules. Copy [`.env.example`](.env.example) to `.env` and configure `COINGECKO_API_KEY` or `COINGECKO_DEMO_API_KEY` for provider access. Set `SOLANA_MAINNET_RPC` when you have a dedicated mainnet endpoint.
 
 ```bash
 git clone https://github.com/duybao01/solyield-lab.git
 cd solyield-lab
 cp .env.example .env
-# Optional: paste your CoinGecko Hackathon Analyst API key (https://tally.so/r/4arjxO) into .env
-
-# 1. Run full unit + live CoinGecko & Solana Mainnet RPC integration test suite
-node --test test/solyield.test.mjs
-
-# 2. Compare live SOL/USDC pools across Orca, Raydium CLMM, Meteora DLMM & Raydium AMM
-node bin/solyield-cli.mjs compare "SOL USDC"
-
-# 3. Backtest a $10,000 ±10% CLMM position on Orca SOL/USDC over 168 real hourly candles
-node bin/solyield-cli.mjs simulate Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE --deposit=10000 --range=10
-
-# 4. Build & verify a Solana Mainnet SPL Memo v2 LP Risk Plan Blink via simulateTransaction
-node bin/solyield-cli.mjs blink Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE --deposit=10000 --range=10
+node --env-file=.env bin/solyield-cli.mjs compare "SOL USDC"
+node --env-file=.env bin/solyield-cli.mjs simulate Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE --deposit=10000 --range=10
+npm run dev
 ```
+
+With the Worker running locally, request the analytical matrix with an explicit APR input and deposit.
+
+```bash
+curl --fail-with-body -sS 'http://localhost:8787/api/il-matrix?deposit=10000&baseAprPct=28'
+```
+
+Run `npm run test:all` with CoinGecko and mainnet RPC access. The integration tests use provider credentials from the process environment when available.
 
 ### Deploy to Cloudflare Workers
 
 ```bash
 npx wrangler secret put COINGECKO_API_KEY
-npx wrangler deploy
+npm run deploy
+```
+
+The deploy script injects `BUILD_COMMIT` from `git rev-parse --short HEAD`. Compare that value with `buildCommit` in the deployed Worker's health response.
+
+```bash
+git rev-parse --short HEAD
+curl --fail-with-body -sS 'https://solyield-lab.tranduybaocloud2026.workers.dev/health'
 ```
 
 ---
+
+## Long Tail Build Scope and Verification
+
+Built from 2026-12-01 for **Long Tail: A CoinGecko API Hackathon on Solana**, Trading & Financial Markets track.
+
+**UI Ownership Disclosure (KIT.md §5).** All LP scores, pool rankings, breakeven fee-vs-IL thresholds, risk grades, and on-chain fee calibrations are computed by SolYield Lab — not CoinGecko API fields. Market & on-chain DEX data provided by CoinGecko.
+
+Run both suites with live CoinGecko and Solana Mainnet access and the provider credentials available in the process environment:
+
+```bash
+npm run test:all
+```
+
+With `npm run dev` running, request an audit and save it as `audit.json`:
+
+```bash
+curl --fail-with-body -sS 'http://localhost:8787/api/audit-export?mode=head-to-head&pair=SOL%20USDC&deposit=10000&rangePct=10&fullRange=0&timeframe=hour&download=1' -o audit.json
+```
+
+Run `verification.replayCommand` and `verification.rpcCommand` from that export in the repo root. For a single-pool export, use `mode=simulate&pool=Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE`.
 
 ## License
 
