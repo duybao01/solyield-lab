@@ -14,7 +14,6 @@
 ![SolYield Lab v6.1 — Live Cross-DEX Pool Comparator & On-Chain Fee Decoder](screenshots/v61-01-dashboard.png)
 
 The Worker reports its deployed version and build commit at [`/health`](https://solyield-lab.tranduybaocloud2026.workers.dev/health). The screenshots below are live captures from the deployed v6.1 Worker (`1440x900`).
-The script in [`demo/`](demo/) assembles the existing video from screenshots and title cards. A v6.1 demo requires a fresh browser capture of the live application.
 
 ---
 
