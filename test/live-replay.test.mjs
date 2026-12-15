@@ -14,6 +14,7 @@ import {
 } from "../src/engine.mjs";
 import { replayHistoricalOhlcv } from "../src/math.mjs";
 import {
+  buildVerifiedMainnetLpPlanTx,
   DEX_PROGRAMS,
   inspectDexPoolsOnChain,
   SPL_TOKEN_PROGRAM,
@@ -61,6 +62,85 @@ async function assertFrozenReplay(sim, minCandles) {
   assert.ok(Number.isFinite(sim.breakevenFeeVsIl.requiredAnnualizedFeeAprToBreakEvenPct));
   assert.equal(sim.breakevenFeeVsIl.earnedFeesUsd, sim.replay.metrics.estimatedFeesUsd);
 }
+
+test("5. Live Solana Mainnet binary DEX decoding reads Orca, Raydium CLMM (+AmmConfig), Meteora DLMM & Raydium AMM v4", async () => {
+  const pools = [
+    { address: "Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE", dexId: "orca" },
+    { address: "3ucNos4NbumPLZNWztqGHNFFgkHeRMBQAVemeeomsUxv", dexId: "raydium-clmm" },
+    { address: "5rCf1DM8LjKTw4YqhnoLcngyZYeNnQqztScTogYHAS6", dexId: "meteora" },
+    { address: "58oQChx4yWmvKdwLLZzBi4ChoCc2fqCUWBkwMihLYQo2", dexId: "raydium" },
+  ];
+  const res = await inspectDexPoolsOnChain(pools, process.env);
+  assert.ok(res.slot > 300_000_000, `Expected live Mainnet slot, got ${res.slot}`);
+
+  const orca = res.byAddress.get(pools[0].address);
+  assert.equal(orca.feeSource, "solana-rpc-onchain");
+  assert.equal(orca.feeRatePct, 0.04);
+  assert.equal(orca.protocolCutPct, 13);
+  assert.equal(orca.spotPriceRaw, (Number(BigInt(orca.sqrtPriceX64)) / 2 ** 64) ** 2);
+  assert.ok(orca.spotPriceRaw > 0);
+
+  const rayClmm = res.byAddress.get(pools[1].address);
+  assert.equal(rayClmm.feeSource, "solana-rpc-onchain");
+  assert.equal(rayClmm.feeRatePct, 0.04);
+  assert.equal(rayClmm.protocolCutPct, 16);
+  assert.equal(rayClmm.spotPriceRaw, (Number(BigInt(rayClmm.sqrtPriceX64)) / 2 ** 64) ** 2);
+  assert.ok(rayClmm.spotPriceRaw > 0);
+
+  const meteora = res.byAddress.get(pools[2].address);
+  assert.equal(meteora.feeSource, "solana-rpc-onchain");
+  assert.equal(meteora.feeRatePct, 0.04);
+  assert.equal(meteora.binStep, 4);
+  assert.deepEqual([meteora.minBinId, meteora.maxBinId], [-109192, 109192]);
+  assert.equal(meteora.spotPriceRaw, 1.0004 ** meteora.activeId);
+
+  const rayAmm = res.byAddress.get(pools[3].address);
+  assert.equal(rayAmm.fullRangeNative, true);
+  assert.equal(rayAmm.feeRatePct, 0.25);
+  assert.equal(rayAmm.rpcVerified, true);
+  assert.equal(rayAmm.feeSource, "solana-rpc-onchain");
+  assert.deepEqual([rayAmm.tokenMintA, rayAmm.tokenMintB].sort(),
+    [WSOL_MINT, "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"].sort());
+  assert.ok(BigInt(rayAmm.swapFeeNumerator) > 0n);
+  assert.ok(BigInt(rayAmm.swapFeeDenominator) > 0n);
+});
+
+test("6. End-to-end live CoinGecko + Solana RPC Compare, Replay & Mainnet Blink Simulation pass", async () => {
+  const cmp = await comparePairPools({ pair: "SOL USDC", limit: 5, env: process.env });
+  assert.ok(cmp.pools.length >= 3, "Expected >=3 live SOL/USDC pools across DEXs");
+  assert.equal(cmp.attribution, "Data provided by CoinGecko");
+  assert.ok(cmp.pools.every(({ onchain }) => onchain.rpcVerified && onchain.feeSource === "solana-rpc-onchain"));
+
+  const sim = await simulatePoolPosition({
+    poolAddress: "Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE",
+    depositUsd: 10000,
+    rangePct: 10,
+    timeframe: "hour",
+    env: process.env,
+  });
+  assert.ok(sim.replay.candleCount >= 50, `Expected >=50 live hourly candles, got ${sim.replay.candleCount}`);
+  assert.equal(sim.rangeSweep168h.rows.length, 4, "Expected 4-width live 168h OHLCV range sweep");
+  assert.equal(sim.pool.onchain.feeSource, "solana-rpc-onchain");
+  assert.ok(sim.tradeFlow.tradeCount >= 10, "Expected live CoinGecko pool trades");
+  assert.equal((await verifyFrozenOhlcvHash(sim.frozenOhlcv)).valid, true);
+  assert.deepEqual(sim.breakevenFeeVsIl, sim.replay.metrics.breakevenFeeVsIl);
+
+  const tx = await buildVerifiedMainnetLpPlanTx({
+    feePayerBase58: "vines1vzrYbzLMRdu58ou5XTby4qAqVRLmqo36NKPTg",
+    memoText: "SOLYIELD_LP_V1|pair=SOL/USDC|dex=Orca|dep=$10000|rng=+-10%",
+    simulate: true,
+    env: process.env,
+  });
+  assert.equal(tx.simulation.err, null, "Live Mainnet SPL Memo v2 simulation must pass with err: null");
+  assert.ok(tx.simulation.logs.some((l) => l.includes("SOLYIELD_LP_V1")));
+
+  // Verify Worker HTTP router `/health` and `/actions.json`
+  const hRes = await worker.fetch(new Request("https://solyield-lab.test/health"));
+  assert.equal(hRes.status, 200);
+  const aRes = await worker.fetch(new Request("https://solyield-lab.test/actions.json"));
+  assert.equal(aRes.status, 200);
+  assert.equal(aRes.headers.get("X-Action-Version"), "2.1.3");
+});
 
 test("Live SOL/USDC rankings only include pools with binary on-chain fee proof", liveTestOptions, async (t) => {
   const result = await comparePairPools({ pair: "SOL USDC", env });
