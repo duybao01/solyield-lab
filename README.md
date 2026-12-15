@@ -1,43 +1,52 @@
-# SolYield Lab v6.1
+# SolYield Lab
 
-> Solana LP backtesting with CoinGecko historical candles, live binary pool fees, and reproducible one- or two-pool audits.
-> Built for **Long Tail: A CoinGecko API Hackathon on Solana (Track: Trading & Financial Markets)**.
+Solana CLMM/DLMM LP backtesting and cross-DEX on-chain fee decoding for **Long Tail Hackathon — Trading & Financial Markets**.
 
-[![SolYield Lab CI](https://github.com/duybao01/solyield-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/duybao01/solyield-lab/actions/workflows/ci.yml)
-[![Live Cloudflare Worker](https://img.shields.io/badge/Live_Demo-Cloudflare_Workers-F38020?logo=cloudflare)](https://solyield-lab.tranduybaocloud2026.workers.dev)
-[![Try Solana Blink](https://img.shields.io/badge/Solana_Blink-dial.to_Preview-9945FF)](https://dial.to/?action=solana-action:https%3A%2F%2Fsolyield-lab.tranduybaocloud2026.workers.dev%2Fapi%2Factions%2Flp-plan)
-[![Demo Video](https://img.shields.io/badge/Video_Demo-YouTube_1080p_%282:41%29-FF0000?logo=youtube)](https://youtu.be/kFtF47LBeow)
-[![Solana Mainnet RPC](https://img.shields.io/badge/Solana_Mainnet-On--Chain_DEX_Fee_Decoder-14F195)](https://solyield-lab.tranduybaocloud2026.workers.dev/api/compare?pair=SOL%20USDC)
-[![Solana Blinks](https://img.shields.io/badge/Solana_Blinks-v2.1.3_Actions_Manifest-06b6d4)](https://solyield-lab.tranduybaocloud2026.workers.dev/actions.json)
-[![Data by CoinGecko](https://img.shields.io/badge/Data_Provided_By-CoinGecko-8DC63F)](https://www.coingecko.com)
+[![Live App](https://img.shields.io/badge/Live_App-Cloudflare_Workers-F38020?logo=cloudflare)](https://solyield-lab.tranduybaocloud2026.workers.dev)
+[![Watch Demo](https://img.shields.io/badge/Watch_Demo-YouTube-FF0000?logo=youtube)](https://youtu.be/-KfUTv2WJGE)
+[![Tests (105/105 passing)](https://img.shields.io/badge/Tests-105%2F105_passing-brightgreen)](https://github.com/duybao01/solyield-lab/actions/workflows/ci.yml)
+[![Data by CoinGecko](https://img.shields.io/badge/Data_by-CoinGecko-8DC63F)](https://www.coingecko.com)
+![License (MIT)](https://img.shields.io/badge/License-MIT-blue)
 
-![SolYield Lab v6.1 — Live Cross-DEX Pool Comparator & On-Chain Fee Decoder](screenshots/v61-01-dashboard.png)
+## Live Demo Video
 
-The Worker reports its deployed version and build commit at [`/health`](https://solyield-lab.tranduybaocloud2026.workers.dev/health). The screenshots below are live captures from the deployed v6.1 Worker (`1440x900`).
+[![Watch Live Demo (1:28)](screenshots/v61-01-dashboard.png)](https://youtu.be/-KfUTv2WJGE)
 
----
+Watch the 1:28 demo at <https://youtu.be/-KfUTv2WJGE>.
 
-## What SolYield Lab Computes
+## Core Capabilities & On-Chain Proof
 
-- Replay up to 168 hourly or 30 daily candles. The model estimates fees after protocol cuts and range downtime, then compares terminal LP value with holding the initial token split.
-- The breakeven panel shows absolute realized IL, replay fees, fee coverage, the required annualized fee APR and daily volume, and the price-shock bounds at which fees cover IL.
-- Head-to-head uses matching closed candle timestamps, token orientation, deposit, requested range, and timeframe for two verified pools. Each replay retains its own prices, volume, pool TVL, on-chain fees, and native range constraints.
-- The audit download preserves the displayed snapshots and inputs, breakeven outputs, any finalized Orca proof, and CLI commands for re-running the replay and checking the RPC evidence.
+| Capability | Evidence or output |
+|---|---|
+| Historical LP backtesting | Replays up to 168 hourly or 30 daily candles, estimates in-range fees after protocol cuts, and compares terminal LP value with holding the initial token split. |
+| Fee vs. impermanent loss (IL) | Reports absolute realized IL, fee coverage, breakeven annualized fee APR and daily volume, and the price-shock bounds where fees cover IL. |
+| Cross-DEX fee decoding | Reads Solana mainnet pool accounts for Orca Whirlpool, Raydium CLMM, Meteora DLMM, and Raydium AMM v4. Only fee-verified pools enter replay and ranking. |
+| Two-pool comparison | Aligns closed candle timestamps, token orientation, deposit, requested range, and timeframe. Each replay uses its pool's own prices, volume, TVL, decoded fees, and native range constraints. |
+| Finalized Orca swap proof | Checks integer gross, LP, and protocol fees against finalized swaps and reconciles both vault balances. Orca audit export requires verified calibration. |
+| Reproducible audit | Exports frozen inputs and their SHA-256 hashes, breakeven results, applicable finalized proof, and CLI commands for replay and RPC verification. |
+| Rebalance quotes and Solana Actions | Compares Jupiter quote impact with the decoded pool fee. The Blink builds an unsigned SPL Memo transaction. On-chain recording requires wallet signing, submission, and confirmation. |
 
----
+## Live API Endpoints
 
-## Live v6.1 Screenshots
+The linked GET examples target the deployed Cloudflare Worker.
 
-### 1. Cross-DEX Pool Comparator (Live Solana Mainnet On-Chain Fee Decoding + Proprietary AMM Guard)
-![SolYield Lab v6.1 Cross-DEX Pool Comparator](screenshots/v61-01-dashboard.png)
+| Endpoint | Purpose |
+|---|---|
+| [`/health`](https://solyield-lab.tranduybaocloud2026.workers.dev/health) | Reports the deployed version, build commit, and API tier. |
+| `/api/pools` | No Worker route. Use `/api/compare` for pool discovery. |
+| `/api/backtest` | No Worker route. Use [`/api/simulate`](https://solyield-lab.tranduybaocloud2026.workers.dev/api/simulate) for single-pool replay. |
+| [`/api/compare`](https://solyield-lab.tranduybaocloud2026.workers.dev/api/compare?pair=SOL%20USDC) | Discovers pools by token pair or SPL mint and checks their on-chain fees. |
+| [`/api/rebalance-quote`](https://solyield-lab.tranduybaocloud2026.workers.dev/api/rebalance-quote?pool=Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE&depositUsd=100) | Quotes a 50% rebalance leg with Jupiter. Requires `pool` and `depositUsd`. |
+| [`/api/megafilter`](https://solyield-lab.tranduybaocloud2026.workers.dev/api/megafilter?minReserveUsd=50000&minVolume24hUsd=25000&limit=12) | Screens Solana pools by reserves and 24-hour volume. Requires a CoinGecko Analyst/Pro key. |
+| [`/actions.json`](https://solyield-lab.tranduybaocloud2026.workers.dev/actions.json) | Publishes Solana Actions discovery rules for the LP-plan Blink. |
 
-### 2. Live Jupiter Rebalance Cross-Check & CoinGecko Analyst+ Megafilter Screener
-![SolYield Lab v6.1 Live Jupiter Rebalance Quote & CoinGecko Megafilter](screenshots/v61-02-live-engine.png)
+## Live Screenshots (1440x900)
 
-### 3. 5-Tier CLMM Sensitivity Matrix, Wallet Readiness & Verified Solana Mainnet Blinks v2.1.3 Attestation
-![SolYield Lab v6.1 CLMM Sensitivity Matrix & Verified Solana Mainnet Blink](screenshots/v61-03-onchain-proof.png)
-
----
+| Capture | What it shows |
+|---|---|
+| ![Cross-DEX pool comparator](screenshots/v61-01-dashboard.png) | Cross-DEX pool comparison with decoded mainnet fees and exclusions for unsupported programs. |
+| ![Jupiter quote and CoinGecko Megafilter](screenshots/v61-02-live-engine.png) | A Jupiter rebalance quote and CoinGecko's Solana pool screener. |
+| ![IL sensitivity, wallet readiness, and Blink verification](screenshots/v61-03-onchain-proof.png) | The five-tier IL sensitivity matrix, wallet readiness, and Blink transaction verification. |
 
 ## How CoinGecko API Is Used
 
@@ -74,7 +83,7 @@ The snapshot SHA-256 covers the UTF-8 bytes of `JSON.stringify(frozenOhlcv.candl
 
 ## How Solana Is Used
 
-`src/solana.mjs` interacts directly with **Solana Mainnet RPC** using pure standard Web APIs (zero native addons; runs identically on Node 24 and Cloudflare Workers):
+`src/solana.mjs` interacts directly with **Solana Mainnet RPC** using standard Web APIs shared by Node.js and Cloudflare Workers:
 
 1. **Live Binary On-Chain DEX Pool Decoding (`getMultipleAccounts`, base64):**
    - **Orca Whirlpool (`whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc`)** decodes live `tickSpacing`, `feeRate` in millionths of the swap amount, and `protocolFeeRate` in basis points of swap fees.
@@ -85,11 +94,17 @@ The snapshot SHA-256 covers the UTF-8 bytes of `JSON.stringify(frozenOhlcv.candl
 2. **Orca finalized fee calibration** checks fixed-fee swaps that stay within one tick-spacing interval. It verifies exact integer gross, LP and protocol fees for every matching `Traded` event and reconciles both vaults' token balances. If the bounded search finds no match, it returns `CALIBRATION_UNVERIFIED` and blocks audit export.
 3. **Read-only wallet LP readiness** derives associated token accounts (ATAs) using each mint's SPL Token or Token-2022 program. It reserves 0.02 SOL by default, including Raydium AMM v4, and 0.155 SOL for Orca Whirlpool and Raydium CLMM to cover tick-array and position rent. Meteora DLMM reserves 0.04189984 SOL per position (up to 70 bins each), 0.05214112 SOL per bin array spanned by the snapped range, and a one-time 0.01 SOL ATA and transaction fee buffer. The array count is `floor(maxBinId / 70) - floor(minBinId / 70) + 1`. If the bin IDs are unavailable, the estimate budgets one more bin array than positions.
 4. **Solana Actions / Blinks v2.1.3:** `/actions.json` discovers `/api/actions/lp-plan`, which builds an unsigned, zero-transfer SPL Memo v2 transaction carrying the LP plan. `/api/actions/simulate` asks Mainnet RPC to simulate it. Recording the memo requires wallet signing, submission and confirmation.
-5. **Analytical IL matrix** computes shock IL separately from historical replay and caps the modeled concentration fee boost at 4×. `/api/il-matrix` requires `0 < baseAprPct <= 100000` and `0 < deposit <= 1e12`. Deposit defaults to 10,000. Replay endpoints use the same deposit bounds. The optional `feePct` override on `/api/simulate` and `/api/range-sweep` requires `0 < feePct <= 100`. Head-to-head and audit exports require on-chain fees.
+5. **Analytical IL matrix** computes shock IL separately from historical replay and caps the modeled concentration fee boost at 4×. `/api/il-matrix` requires `0 < baseAprPct <= 100000` and `1e-6 <= deposit <= 1e12`. Deposit defaults to 10,000. Replay endpoints require `0 < deposit <= 1e12`. The optional `feePct` override on `/api/simulate` and `/api/range-sweep` requires `0 < feePct <= 100`. Head-to-head and audit exports require on-chain fees.
 
 ---
 
-## Quick Start
+## Local Setup & Verification
+
+| Task | Command | Result |
+|---|---|---|
+| Offline suite | `npm test` | 105/105 offline tests passing. No provider credentials needed. |
+| Offline and live suites | `npm run test:all` | Runs the offline suite and live replay integration tests. Live tests require provider access. |
+| Local Worker | `npm run dev` | Starts Wrangler for the localhost API examples below. |
 
 Use Node.js 24. The core, CLI and tests use Node's built-in modules. Copy [`.env.example`](.env.example) to `.env` and configure `COINGECKO_API_KEY` or `COINGECKO_DEMO_API_KEY` for provider access. Set `SOLANA_MAINNET_RPC` when you have a dedicated mainnet endpoint.
 
@@ -117,10 +132,10 @@ npx wrangler secret put COINGECKO_API_KEY
 npm run deploy
 ```
 
-The deploy script injects `BUILD_COMMIT` from `git rev-parse --short HEAD`. Compare that value with `buildCommit` in the deployed Worker's health response.
+The deploy script requires a clean working tree and injects `BUILD_COMMIT` from `git rev-parse --short=7 HEAD`. Compare that value with `buildCommit` in the deployed Worker's health response.
 
 ```bash
-git rev-parse --short HEAD
+git rev-parse --short=7 HEAD
 curl --fail-with-body -sS 'https://solyield-lab.tranduybaocloud2026.workers.dev/health'
 ```
 
@@ -131,12 +146,6 @@ curl --fail-with-body -sS 'https://solyield-lab.tranduybaocloud2026.workers.dev/
 Built from 2026-12-01 for **Long Tail: A CoinGecko API Hackathon on Solana**, Trading & Financial Markets track.
 
 **UI Ownership Disclosure (KIT.md §5).** All LP scores, pool rankings, breakeven fee-vs-IL thresholds, risk grades, and on-chain fee calibrations are computed by SolYield Lab — not CoinGecko API fields. Market & on-chain DEX data provided by CoinGecko.
-
-Run both suites with live CoinGecko and Solana Mainnet access and the provider credentials available in the process environment:
-
-```bash
-npm run test:all
-```
 
 With `npm run dev` running, request an audit and save it as `audit.json`:
 
